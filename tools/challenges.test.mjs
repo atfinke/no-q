@@ -339,7 +339,7 @@ test('challenge previews name the sender without revealing the roll or opening i
   assert.deepEqual(Buffer.from(await response.arrayBuffer()),
    readFileSync(new URL('../dist/images/challenge.png',import.meta.url)));
  }
- for(const table of ['qattempts','qchallenge_views','qchallenge_reads','qcompletions'])
+ for(const table of ['qattempts','qchallenge_views','qchallenge_reads','qchallenge_likes','qcompletions'])
   assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM '+table).bind().first()).n,0);
 });
 
@@ -357,4 +357,65 @@ test('an older completion can lead the feed without losing or duplicating a page
  assert.equal(pages.length,27);
  assert.equal(new Set(pages.map(c=>c.code)).size,27);
  assert.deepEqual((await call(later,{op:'list',first})).challenges,[]);
+});
+
+test('only completed participants can like another board once, unlike and read likes privately',async t=>{
+ const {call,DB}=setup(t);
+ const {code}=await call(host,create);
+ const other=(await call(host,create)).code;
+ const like=(boardId,liked=true)=>({op:'like',code,boardId,liked});
+ const compare={op:'compare',code,includeLikes:true};
+ const third='d'.repeat(32);
+ await call('',like('host'),401);
+ await call(guest,like('host'),403);
+ await call(host,like('host'),400);
+ await call(guest,{op:'start',code,name:'Sam'});
+ await call(guest,like('host'),403);
+ await call(later,{op:'start',code,name:'Sam'});
+ const unfinished=await DB.prepare('SELECT board_id FROM qattempts WHERE code=? AND detail IS NULL AND name=?').bind(code,'Sam').first();
+ await call(host,like(unfinished.board_id),400);
+ const guestId=(await call(guest,{op:'submit',code,board})).solutions.find(s=>s.mine).boardId;
+ const laterId=(await call(later,{op:'submit',code,board})).solutions.find(s=>s.mine).boardId;
+ await call(third,{op:'start',code:other,name:'Foreign'});
+ const foreign=(await call(third,{op:'submit',code:other,board})).solutions.find(s=>s.mine).boardId;
+ await call(host,like(foreign),400);
+ await call(guest,like(guestId),400);
+ await call(guest,{...like('host'),liked:'true'},400);
+ await call(guest,like('not-a-board'),400);
+ await call(third,like('host'),403);
+ await call(third,{op:'open',code,likeBoards:['host']},403);
+ const initial=await call(host,compare);
+ assert(initial.solutions.every(s=>s.likedBy.length===0));
+ // Duplicate delivery is idempotent and requests cannot impersonate a voter.
+ await Promise.all([
+  call(guest,{...like('host'),likerId:'host',device:host,name:'Imposter'}),
+  call(guest,like('host')),call(later,like('host')),call(host,like(guestId))
+ ]);
+ const result=await call(guest,compare);
+ const reactions=Object.fromEntries(result.solutions.map(s=>[s.boardId,s.likedBy]));
+ assert.deepEqual(reactions.host.sort(),[guestId,laterId].sort());
+ assert.deepEqual(reactions[guestId],['host']);
+ assert.deepEqual(reactions[laterId],[]);
+ assert.doesNotMatch(JSON.stringify(result),new RegExp([host,guest,later,third].join('|')));
+ assert(!JSON.stringify(result).includes('Imposter'));
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM qchallenge_likes').bind().first()).n,3);
+ assert.deepEqual((await call(host,{op:'open',code,likeBoards:['host',guestId]})).likes,{
+  host:[guestId,laterId].sort(),[guestId]:['host']
+ });
+ await call(host,{op:'open',code,likeBoards:Array(51).fill('host')},400);
+ await call(host,{op:'open',code,likeBoards:['invalid']},400);
+ // Previews and ordinary opens remain unchanged, and another challenge sees no reactions.
+ for(const op of ['preview','open']){
+  const info=await call(third,{op,code});
+  assert(!('likes' in info));
+ }
+ assert((await call(host,{op:'compare',code:other,includeLikes:true})).solutions.every(s=>s.likedBy.length===0));
+ assert.deepEqual(await call(guest,like('host',false)),{boardId:'host',likedBy:[laterId]});
+ assert.deepEqual(await call(guest,like('host',false)),{boardId:'host',likedBy:[laterId]});
+ assert.deepEqual((await call(host,compare)).solutions.find(s=>s.boardId==='host').likedBy,[laterId]);
+ // No reactions are stored in history, read receipts, records or alert counts.
+ const games=await call(guest,{op:'list'});
+ const recent=await call(host,{op:'list'});
+ assert(!JSON.stringify([games,recent]).includes('likedBy'));
+ assert.equal(recent.challenges.find(s=>s.code===code).count,3);
 });

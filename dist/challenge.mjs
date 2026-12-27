@@ -242,7 +242,7 @@ export function createChallenges(headers,storage,clockVisible,profile){
  async function boards(code,token){
   const items=[];
   while(token===run){
-   const page=await request({op:'compare',code,offset:items.length});
+   const page=await request({op:'compare',code,offset:items.length,includeLikes:true});
    items.push(...page.solutions);
    if(!page.more)return items;
   }
@@ -375,6 +375,7 @@ export function createChallenges(headers,storage,clockVisible,profile){
   }
   const size=new ResizeObserver(changed);
   size.observe(dialog);size.observe(header);
+  for(const row of rows)size.observe(row);
   if(restore)restorePosition();
   refreshRow();changed();
   dialog.addEventListener('scroll',changed,{passive:true});
@@ -395,6 +396,44 @@ export function createChallenges(headers,storage,clockVisible,profile){
   };
  }
  function render(code,solutions,alternate,scroll,previous){
+  // Keep local reaction state when returning from board details. The
+  // server is authoritative; a delayed poll must not undo a newer click.
+  const reactions=previous?.reactions??{
+   byBoard:new Map(solutions.map(s=>[s.boardId,s.likedBy||[]])),
+   pending:new Set(),failed:new Set(),version:0
+  };
+  function syncLikes(id,likes){
+   const prior=reactions.byBoard.get(id)||[];
+   const changed=!reactions.byBoard.has(id)||prior.length!==likes.length||prior.some((value,i)=>value!==likes[i]);
+   if(changed){
+    reactions.byBoard.set(id,likes);
+    const mine=solutions.find(s=>s.mine)?.boardId;
+    // A lost response may still have committed. Clear the error if an
+    // authoritative refresh confirms the desired membership changed.
+    if(prior.includes(mine)!==likes.includes(mine))reactions.failed.delete(id);
+   }
+   return changed;
+  }
+  function refresh(){
+   if(content.isConnected&&dialog.dataset.view==='boards')
+    fitPanel(dialog,()=>comparison(solutions,clockVisible(),expand,alternate,content,reactions,toggle));
+  }
+  async function toggle(boardId){
+   const mine=solutions.find(s=>s.mine)?.boardId;
+   if(!mine||mine===boardId||reactions.pending.has(boardId))return;
+   const liked=!(reactions.byBoard.get(boardId)||[]).includes(mine);
+   reactions.pending.add(boardId);reactions.failed.delete(boardId);reactions.version++;refresh();
+   try{
+    const result=await request({op:'like',code,boardId,liked});
+    syncLikes(boardId,result.likedBy);
+   }catch{reactions.failed.add(boardId)}
+   finally{
+    reactions.pending.delete(boardId);reactions.version++;
+    // The board detail may have been opened and closed during the request.
+    reactions.refresh();
+   }
+  }
+  reactions.refresh=refresh;
   function expand(player,index){
    const position=dialog.scrollTop;
    show(player.label,[boardDetails(player,change=>fitPanel(dialog,change))],{view:'detail',player,back:()=>{
@@ -402,7 +441,8 @@ export function createChallenges(headers,storage,clockVisible,profile){
     body.querySelectorAll('.compare-board')[index]?.focus({preventScroll:true});
    }});
   }
-  const content=comparison(solutions,clockVisible(),expand,alternate,previous);
+  const content=comparison(solutions,clockVisible(),expand,alternate,previous,reactions,toggle);
+  content.reactions=reactions;
   preload=content.preload;
   let count=solutions.length;
   const current=show('Compare Boards',[content],{view:'boards',count});
@@ -414,19 +454,35 @@ export function createChallenges(headers,storage,clockVisible,profile){
    if(current!==run||!dialog.open)return;
    if(!document.hidden){
     try{
-     const update=await request({op:'open',code});
+     // Reuse the existing limited comparison poll. For a long challenge,
+     // refresh at most 50 cards around the reader rather than all reactions.
+     const cards=[...content.children];
+     const visible=cards.findIndex(row=>row.offsetTop+row.offsetHeight>=dialog.scrollTop);
+     const start=Math.max(0,Math.min(visible-10,cards.length-50));
+     const likeBoards=cards.slice(start,start+50).map(row=>row.dataset.boardId);
+     const version=reactions.version;
+     const update=await request({op:'open',code,likeBoards});
      if(current!==run)return;
      if(update.count>count){
       const next=await boards(code,current);
       if(current!==run||!dialog.open)return;
       stopTracking?.();
+      const fresh=version===reactions.version&&!reactions.pending.size;
+      for(const s of next)if(fresh||!reactions.byBoard.has(s.boardId))
+       syncLikes(s.boardId,s.likedBy||[]);
       solutions=next;
       count=next.length;
       fitPanel(dialog,()=>{
        setCount(count);
-       comparison(solutions,clockVisible(),expand,alternate,content);
+       comparison(solutions,clockVisible(),expand,alternate,content,reactions,toggle);
       });
       trackBoards(code,solutions,content);
+     }else if(version===reactions.version&&!reactions.pending.size&&update.likes){
+      let changed=false;
+      for(const [id,likes] of Object.entries(update.likes)){
+       if(syncLikes(id,likes))changed=true;
+      }
+      if(changed)refresh();
      }
     }catch{/* Keep the current boards during transient network errors. */}
    }

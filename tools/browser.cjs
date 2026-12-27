@@ -407,3 +407,95 @@ test('a fresh profile ignores prior game data and keeps its own identity on relo
  assert.equal(await p.locator('#move-game').count(),0);
  await p.close();
 });
+
+test('challenge board reactions are private, reversible, keyboard accessible and survive reload',{timeout:40000},async()=>{
+ const {code}=await post(0,'create',{board,name:'Ari',elapsedMs:98000});
+ const different=board.map(d=>({...d,x:d.y,y:d.x}));
+ await post(1,'start',{code,name:'Bea'});
+ await post(1,'submit',{code,board:different});
+ await post(2,'start',{code,name:'Cam',showTime:false});
+ await post(2,'submit',{code,board});
+ const pages=[];
+ async function context(i,width,height){
+  const page=await browser.newPage({viewport:{width,height},isMobile:width<=400,hasTouch:width<=400,reducedMotion:'reduce'});
+  pages.push(page);
+  page.setDefaultTimeout(6000);
+  await page.addInitScript(key=>localStorage.setItem('noq-device',key),keys[i]);
+  await page.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+  await page.goto(base+'?challenge='+code);
+  await page.waitForSelector('.player-board:nth-child(3)');
+  return page;
+ }
+ const errors=[];
+ const card=(page,label)=>page.locator('.player-board').filter({has:page.locator('.player-caption strong',{hasText:new RegExp('^'+label+'$')})});
+ try{
+  const ari=await context(0,1100,900),bea=await context(1,390,844),cam=await context(2,390,844);
+  for(const p of pages)p.on('pageerror',e=>errors.push(e.message));
+  const beaButton=ari.getByRole('button',{name:'Like Bea’s board'});
+  assert.equal(await beaButton.getAttribute('aria-pressed'),'false');
+  assert.equal(await card(ari,'You').locator('button.board-like').count(),0);
+  await ari.screenshot({path:'.qa/board-likes-desktop-unliked.png'});
+  await bea.screenshot({path:'.qa/board-likes-mobile-unliked.png'});
+  await beaButton.focus();
+  await ari.keyboard.press('Space');
+  await ari.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"]').getAttribute('aria-pressed')==='true');
+  assert.equal(await beaButton.getAttribute('aria-pressed'),'true');
+  assert.equal(await card(ari,'Bea').locator('.like-count').textContent(),'1');
+  assert.equal(await card(ari,'Bea').locator('.like-summary').textContent(),'Liked by You');
+  // A separate completed browser likes the same board; the existing
+  // comparison poll refreshes the first browser without reloading.
+  const camButton=cam.getByRole('button',{name:'Like Bea’s board'});
+  await camButton.click();
+  await cam.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"]').getAttribute('aria-pressed')==='true');
+  await ari.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"] .like-count')?.textContent==='2',{},{timeout:18000});
+  assert.equal(await card(ari,'Bea').locator('.like-summary').textContent(),'Liked by You, Cam');
+  await ari.screenshot({path:'.qa/board-likes-desktop-liked.png'});
+  await bea.reload();await bea.waitForSelector('.player-board:nth-child(3)');
+  assert.equal(await card(bea,'You').locator('.like-count').textContent(),'2');
+  const incoming=await card(bea,'You').locator('.like-summary').textContent();
+  assert.match(incoming,/Ari/);assert.match(incoming,/Cam/);
+  const ariButton=bea.getByRole('button',{name:'Like Ari’s board'});
+  // A failed write leaves the original state and gives a clear retry message.
+  const blockLike=route=>route.request().postDataJSON()?.op==='like'?route.abort():route.continue();
+  await bea.route('**/api/challenge',blockLike);
+  await ariButton.click();await bea.waitForSelector('.like-error:not(:empty)');
+  assert.equal(await ariButton.getAttribute('aria-pressed'),'false');
+  assert.match(await card(bea,'Ari').locator('.like-error').textContent(),/Try again/);
+  await bea.unroute('**/api/challenge',blockLike);
+  // The server can commit before the network response goes missing. A
+  // replay is the same desired state, not a second toggle or second like.
+  const loseLikeResponse=async route=>{
+   if(route.request().postDataJSON()?.op!=='like')return route.continue();
+   assert((await route.fetch()).ok());await route.abort();
+  };
+  await bea.route('**/api/challenge',loseLikeResponse);
+  await ariButton.click();await bea.waitForSelector('.like-error:not(:empty)');
+  assert.equal(await ariButton.getAttribute('aria-pressed'),'false');
+  await bea.unroute('**/api/challenge',loseLikeResponse);
+  await ariButton.click();
+  await bea.waitForFunction(()=>document.querySelector('button[aria-label="Like Ari’s board"]').getAttribute('aria-pressed')==='true');
+  assert.equal(await card(bea,'Ari').locator('.like-error').textContent(),'');
+  assert.equal(await ariButton.getAttribute('aria-pressed'),'true');
+  assert.equal(await card(bea,'Ari').locator('.like-count').textContent(),'1');
+  await bea.screenshot({path:'.qa/board-likes-mobile-liked.png'});
+  for(const width of [320,390]){
+   await bea.setViewportSize({width,height:844});
+   const box=await ariButton.boundingBox();assert(box&&box.height>=44&&box.width>=44);
+   assert(await bea.locator('#challenge-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  await bea.reload();await bea.waitForSelector('.player-board:nth-child(3)');
+  assert.equal(await ariButton.getAttribute('aria-pressed'),'true');
+  await ariButton.click();
+  await bea.waitForFunction(()=>document.querySelector('button[aria-label="Like Ari’s board"]').getAttribute('aria-pressed')==='false');
+  assert.equal(await card(bea,'Ari').locator('.like-count').textContent(),'0');
+  await bea.reload();await bea.waitForSelector('.player-board:nth-child(3)');
+  assert.equal(await ariButton.getAttribute('aria-pressed'),'false');
+  // Heart activation must never open the existing word-inspection dialog.
+  assert.equal(await bea.locator('#challenge-dialog').getAttribute('data-view'),'boards');
+  await card(bea,'Ari').locator('.compare-board').click();
+  await bea.waitForSelector('.board-details');
+  await bea.click('#challenge-back');await bea.waitForSelector('.player-board:nth-child(3)');
+  assert.equal(await card(bea,'You').locator('.like-count').textContent(),'2');
+  assert.deepEqual(errors,[]);
+ }finally{await Promise.all(pages.map(p=>p.close()))}
+});

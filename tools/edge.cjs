@@ -109,6 +109,15 @@ test('private Solo records and a shared challenge survive duplicate saves',async
  const {solutions}=await call(1,{op:'compare',code},'challenge');
  assert.equal(solutions.length,2);assert.equal(solutions[1].elapsedMs,null);
  assert.equal((await db.prepare('SELECT COUNT(*) n FROM qcompletions').first()).n,1);
+ const guestId=solutions[1].boardId;
+ await call(3,{op:'like',code,boardId:'host',liked:true},'challenge',403);
+ await Promise.all([0,1].map(()=>call(2,{op:'like',code,boardId:'host',liked:true},'challenge')));
+ await call(1,{op:'like',code,boardId:guestId,liked:true},'challenge');
+ const liked=(await call(1,{op:'compare',code,includeLikes:true},'challenge')).solutions;
+ assert.deepEqual(liked.map(s=>s.likedBy),[[guestId],['host']]);
+ await call(2,{op:'like',code,boardId:'host',liked:false},'challenge');
+ const open=await call(1,{op:'open',code,likeBoards:['host',guestId]},'challenge');
+ assert.deepEqual(open.likes,{host:[],[guestId]:['host']});
 });
 test('the bound rate limiter refuses creation 13 from one address before allocating a room',async t=>{
  const {mf,call}=await runtime();t.after(()=>mf.dispose());
