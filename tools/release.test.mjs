@@ -17,11 +17,10 @@ test('crawler metadata and Home Screen icons use the configured origin and never
   assert(!html.includes(code));
   assert.match(html,/property="og:site_name" content="No Q"/);
   assert.match(html,/<meta name="apple-mobile-web-app-title" content="No Q">/);
-  assert.match(html,/<title>No Q \| /);
+  assert.match(html,/<title>No Q<\/title>/);
   assert.equal(html.match(/property="og:image:alt" content="([^"]+)"/)[1],
    {home:'No Q',together:'No Q Together',challenge:'No Q Challenge'}[image]);
   if(path==='/'){
-   assert.match(html,/<title>No Q .*word dice game online<\/title>/);
    const game=JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1]);
    assert.equal(game.name,'No Q');
   }

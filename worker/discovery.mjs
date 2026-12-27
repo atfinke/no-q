@@ -26,11 +26,10 @@ function escapeAttribute(text){
 export async function metadata(url,privatePage,db,home,rooms){
  const kind=hex(url.searchParams.get('challenge'),32)?'challenge':
   hex(url.searchParams.get('room'),32)?'together':'home';
- const [label,description,alt]=previews[kind];
+ const [,description,alt]=previews[kind];
  const caption=await inviteCaption(kind,url.searchParams,db,rooms);
  const image=home+'/images/'+kind+'.png?v=6';
- const title=kind==='home'?'No Q | Play the word dice game online':'No Q | '+label;
- return `<title>${title}</title>
+ return `<title>No Q</title>
 <meta name="description" content="${description}">
 <link rel="canonical" href="${home}/">
 <meta property="og:type" content="website">
