@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {createArchive,deviceId,newId} from '../dist/history.mjs';
 import {personalRecords} from '../dist/records.mjs';
 import {localDB} from './local-db.mjs';
-import worker from '../dist/server/index.js';
+import worker from './node-handler.mjs';
 
 class Store{
  getItem(k){return this[k]??null}

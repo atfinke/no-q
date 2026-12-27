@@ -45,5 +45,4 @@ export function isSolved(board){
  return complete&&words.every(({word})=>allowed(word));
 }
 `);
-await writeFile('dist/server/index.js',"export {default} from '../../tools/node-handler.mjs';\n");
 await writeFile('.noq/client.js','');

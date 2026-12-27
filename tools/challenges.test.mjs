@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {localDB} from './local-db.mjs';
-import worker from '../dist/server/index.js';
+import worker from './node-handler.mjs';
 
 const host='a'.repeat(32),guest='b'.repeat(32),later='c'.repeat(32);
 const letters='LKNWLSTBSOAE';
