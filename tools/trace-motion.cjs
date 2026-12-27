@@ -21,7 +21,7 @@ async function main(){
   await page.addInitScript(board=>{
    let seed=78532;
    Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-   localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice:board}));
+   localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice:board}));
   },board);
   await page.goto(base);await page.waitForTimeout(900);
   const trace=[];

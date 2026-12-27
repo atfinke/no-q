@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {fork}=require('node:child_process');
 const {once}=require('node:events');
 const {mkdirSync}=require('node:fs');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
 const board=[[6,2],[5,1],[1,2],[3,2],[7,2],[0,2],[5,3],[4,2],[5,0],[2,2],[5,2],[5,4]]
  .map(([x,y],id)=>({id,letter:'LKNWLSTBSOAE'[id],x:x*60,y:y*60,z:id}));
 const keys=['a','b','c'].map(c=>c.repeat(32));
@@ -14,7 +14,7 @@ before(async()=>{
  server=fork('tools/preview.mjs',[],{env:{...process.env,QLESS_HOST:'127.0.0.1',QLESS_DB:':memory:',PORT:'0'}});
  const [port]=await once(server,'message');
  base='http://127.0.0.1:'+port+'/';
- browser=await chromium.launch({executablePath:process.env.CHROMIUM});
+ browser=process.env.WEBKIT?await webkit.launch({executablePath:process.env.WEBKIT}):await chromium.launch({executablePath:process.env.CHROMIUM});
 });
 after(async()=>{
  server?.kill();
@@ -48,12 +48,12 @@ test('offline validation or save retries without reopening Records',{timeout:300
   const p=await browser.newPage({viewport:{width:375,height:780},reducedMotion:'reduce'});
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   let saves=0,fail=true;
-  await p.addInitScript(board=>localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice:board})),board);
+  await p.addInitScript(board=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice:board})),board);
   await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
   if(failure==='storage')await p.addInitScript(()=>{
    const set=Storage.prototype.setItem;
    Storage.prototype.setItem=function(key,value){
-    if(key.startsWith('qless-outbox:'))throw Error('Storage full');
+    if(key.startsWith('noq-outbox:'))throw Error('Storage full');
     return set.call(this,key,value);
    };
   });
@@ -100,7 +100,7 @@ test('independent profiles share times, read alerts and prefetch authorized comp
   page.setDefaultTimeout(3500);
   page.on('pageerror',e=>errors.push(e.message));
   page.requestsSeen=[];
-  await page.addInitScript(key=>localStorage.setItem('qless-device',key),keys[i]);
+  await page.addInitScript(key=>localStorage.setItem('noq-device',key),keys[i]);
   await page.route('**/api.dictionaryapi.dev/**',async r=>{
    const word=r.request().url().split('/').at(-1);
    page.requestsSeen.push(word);
@@ -118,7 +118,7 @@ test('independent profiles share times, read alerts and prefetch authorized comp
  assert.equal(b.requestsSeen.length,0);
  assert.equal(await b.locator('.challenge-host .game-time').count(),0);
  await b.locator('.challenge-name input').fill('Bea');await b.click('#challenge-play');await b.waitForSelector('[data-die]');
- await b.evaluate(({board,code})=>localStorage.setItem('qless-tabletop-v5-challenge-'+code,JSON.stringify({dice:board})),{code,board});
+ await b.evaluate(({board,code})=>localStorage.setItem('noq-tabletop-v1-challenge-'+code,JSON.stringify({dice:board})),{code,board});
  await b.reload();await b.waitForSelector('#result-challenge');
  await b.click('#result-challenge');await b.waitForSelector('.player-board');
  const times=page=>page.locator('.player-caption').evaluateAll(rows=>rows.map(r=>r.querySelector('.game-time')?.textContent??''));
@@ -133,8 +133,7 @@ test('independent profiles share times, read alerts and prefetch authorized comp
  await c.reload();await c.waitForSelector('.player-board');
  assert.equal((await times(c))[0],'');
  await c.screenshot({path:'.qa/compare-desktop.png'});
- // A previously muted browser should still get the dot after upgrading.
- await a.evaluate(()=>localStorage.setItem('qless-alerts','off'));
+ // The unread dot survives a reload.
  await a.reload();await a.waitForSelector('#history-open[data-alert]');
  assert.equal(await a.getAttribute('#history-open','data-alert'),'');
  assert.equal(await a.locator('#history-open').evaluate(el=>getComputedStyle(el,'::after').content),'""');
@@ -177,7 +176,7 @@ test('sharing a challenge uses a bare URL with a logo and no preview toggle',asy
  const p=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce'});
  p.setDefaultTimeout(5000);
  await p.addInitScript(board=>{
-  localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice:board}));
+  localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice:board}));
   navigator.share=async data=>window.shared=data;
  },board);
  await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
@@ -200,13 +199,13 @@ test('cold resume restores before first paint and keeps touch working',{timeout:
  const guest=keys[1];
  const {code}=await post(0,'create',{board});
  const saved=board.map(d=>({...d,x:d.x+240,y:d.y-180}));saved[11].x=900;
- const key='qless-tabletop-v5-challenge-'+code;
+ const key='noq-tabletop-v1-challenge-'+code;
  await post(1,'start',{code});
  for(const [label,delay,rev] of [['fast',0,false],['slow',600,false],['reordered',600,true],['history',600,true]]){
   const p=await browser.newPage({viewport:{width:375,height:660},isMobile:true,hasTouch:true});
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.addInitScript(({key,dice,guest})=>{
-   localStorage.setItem('qless-device',guest);
+   localStorage.setItem('noq-device',guest);
    localStorage.setItem(key,JSON.stringify({dice}));
    window.framesSeen=[];
    function frame(t){
@@ -299,7 +298,7 @@ test('PNG retry, history persistence and a two-client room',{timeout:30000},asyn
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
  p.setDefaultTimeout(5000);
  await p.addInitScript(board=>{
-  localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice:board}));
+  localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice:board}));
   window.shares=[];
   navigator.canShare=()=>true;
   navigator.share=async data=>{
@@ -355,10 +354,11 @@ test('PNG retry, history persistence and a two-client room',{timeout:30000},asyn
 });
 
 test('mixed Word Check puts errors before definitions and fits small viewports',async()=>{
- const cells=[[2,4],[1,0],[0,1],[1,1],[3,4],[0,0],[3,0],[0,4],[6,6],[1,4],[2,0],[4,0]];
+ // BOLL is a valid word in ESDB. Use BLLO for the invalid four-die run.
+ const cells=[[2,4],[1,0],[0,1],[1,1],[1,4],[0,0],[3,0],[0,4],[6,6],[3,4],[2,0],[4,0]];
  const dice=board.map((die,i)=>({...die,x:cells[i][0]*60,y:cells[i][1]*60}));
  const p=await browser.newPage({reducedMotion:'reduce',hasTouch:true});
- await p.addInitScript(dice=>localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice})),dice);
+ await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
  await p.route('**/api.dictionaryapi.dev/**',r=>r.fulfill({json:[{
   word:'skate',license:{name:'CC BY-SA 3.0'},sourceUrls:['https://en.wiktionary.org/wiki/skate'],
   meanings:[{partOfSpeech:'verb',definitions:[{definition:'To glide over ice on skates.'}]}]
@@ -368,11 +368,42 @@ test('mixed Word Check puts errors before definitions and fits small viewports',
  await p.waitForSelector('#review-list p',{timeout:4000});
  assert.equal(await p.locator('#review-list').getByText('Too short').count(),1);
  assert.doesNotMatch(await p.innerText('#review-list'),/3 letters/);
- assert.deepEqual(await p.locator('#review-list strong').allTextContents(),['Sn','Kw','Nw','Boll','Skate']);
+ assert.deepEqual(await p.locator('#review-list strong').allTextContents(),['Sn','Kw','Nw','Bllo','Skate']);
  for(const width of [320,390,1050]){
   await p.setViewportSize({width,height:width===320?560:770});
   assert(await p.locator('#review').evaluate(el=>el.scrollWidth<=el.clientWidth));
   await p.screenshot({path:'.qa/word-'+width+'.png'});
  }
+ await p.close();
+});
+
+test('a fresh profile ignores prior game data and keeps its own identity on reload',async()=>{
+ const p=await browser.newPage();
+ p.setDefaultTimeout(6000);
+ const oldId='5678'.repeat(8);
+ let saves=0;
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ await p.route('**/api/history',r=>{
+  if(r.request().postDataJSON().gameId===oldId)saves++;
+  return r.continue();
+ });
+ await p.addInitScript(({id,board})=>{
+  if(localStorage.getItem('qless-device'))return;
+  localStorage.setItem('qless-device',id);
+  localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice:board}));
+  localStorage.setItem('qless-outbox:'+id,JSON.stringify({op:'save',gameId:id,board,solvedAt:Date.now(),elapsedMs:20}));
+ },{id:oldId,board});
+ await p.goto(base);
+ await p.waitForSelector('[data-die]');
+ const id=await p.evaluate(()=>localStorage.getItem('noq-device'));
+ assert.match(id,/^[0-9a-f]{32}$/);
+ assert.notEqual(id,oldId);
+ await p.reload();
+ await p.click('#history-open');
+ await p.getByText(/No games yet/).waitFor();
+ assert.equal(await p.evaluate(()=>localStorage.getItem('noq-device')),id);
+ assert.equal(await p.evaluate(()=>localStorage.getItem('qless-device')),oldId);
+ assert.equal(saves,0);
+ assert.equal(await p.locator('#move-game').count(),0);
  await p.close();
 });

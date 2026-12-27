@@ -1,52 +1,49 @@
-import {readFile,writeFile,mkdir} from 'node:fs/promises';
-import {createHash} from 'node:crypto';
-const assets={};
-for(const name of [
- 'index.html','manifest.webmanifest','roll.mjs','rules.mjs','board.mjs','dice.mjs','word-worker.mjs','history.mjs','records.mjs',
- 'panel.mjs','share.mjs','definitions.mjs','challenge.mjs','comparison.mjs',
- 'import.mjs','editor.mjs','photo-reader.mjs','photo-worker.mjs','photo-resolver.mjs','history.css'
-])assets['/'+name]=await readFile('dist/'+name,'utf8');
-const home=new URL(process.env.QLESS_HOME||'https://qless.j3d1.chatgpt.site/');
+import {readFile,writeFile,mkdir,rm} from 'node:fs/promises';
+import {dictionary} from './dictionary.mjs';
+
+const production=process.argv.includes('--production');
+if(production&&(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(process.env.QLESS_DATABASE_ID)||
+ /^00000000-0000-/.test(process.env.QLESS_DATABASE_ID)))throw Error('Production D1 binding required');
+const home=new URL(process.env.QLESS_HOME||'https://noq.andrewfinke.com/');
+if(production&&home.origin!=='https://noq.andrewfinke.com')throw Error('Unexpected production origin');
 if(home.protocol!=='https:'||home.username||home.password||home.pathname!=='/'||home.search||home.hash)
- throw new Error('QLESS_HOME must be an HTTPS origin');
-assets['/index.html']=assets['/index.html'].replace('</head>',`<meta name="game-home" content="${home.origin}"></head>`);
-const images={};
+ throw Error('QLESS_HOME must be an HTTPS origin');
+const {text,notice,words,version}=dictionary(process.env,production);
+const dir='.noq/public';
+await rm(dir,{recursive:true,force:true});
+await mkdir(dir+'/images',{recursive:true});
+await mkdir('dist/server',{recursive:true});
+// Only allowlisted browser assets, never the source directory or generated server.
+for(const name of [
+ 'manifest.webmanifest','roll.mjs','rules.mjs','board.mjs','dice.mjs','word-worker.mjs','history.mjs','records.mjs',
+ 'panel.mjs','share.mjs','definitions.mjs','challenge.mjs','comparison.mjs','room-link.mjs',
+ 'import.mjs','editor.mjs','photo-reader.mjs','photo-worker.mjs','photo-resolver.mjs','history.css'
+]){
+ let source=await readFile('dist/'+name,'utf8');
+ if(name==='word-worker.mjs')source=source.replace("'wordlist.txt'","'wordlist.txt?v="+version+"'");
+ await writeFile(dir+'/'+name,source);
+}
 for(const name of ['home','challenge','together','icon-180','icon-192','icon-512']){
  const path='/images/'+name+'.png';
- images[path]=await readFile('dist'+path,'base64');
+ await writeFile(dir+path,await readFile('dist'+path));
 }
-assets['/robots.txt']='User-agent: *\nDisallow: /api/\nSitemap: '+home.origin+'/sitemap.xml\n';
-assets['/sitemap.xml']='<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+home.href+'</loc></url></urlset>';
-assets['/wordlist.txt']=await readFile(process.env.QLESS_WORDLIST||'examples/wordlist.txt','utf8');
-const digest=createHash('sha256').update(assets['/wordlist.txt']).digest('hex');
-assets['/word-worker.mjs']=assets['/word-worker.mjs'].replace("'wordlist.txt'","'wordlist.txt?v="+digest.slice(0,16)+"'");
-const shared=['rules','board','dice'].map(name=>assets['/'+name+'.mjs']).join('\n');
-const source=(shared+'\n'+await readFile('worker/api.mjs','utf8')).replace(/^import .*\.mjs.*;\n/gm,'').replace(/^export /gm,'');
-const worker=source+'\nconst assets='+JSON.stringify(assets)+';\nconst images='+JSON.stringify(images)
- +';\nconst home='+JSON.stringify(home.origin)+';\n'+await readFile('worker/discovery.mjs','utf8')+`
-let dict;
-function isSolved(board){
+await writeFile(dir+'/robots.txt','User-agent: *\nDisallow: /api/\nSitemap: '+home.origin+'/sitemap.xml\n');
+await writeFile(dir+'/sitemap.xml','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+home.href+'</loc></url></urlset>');
+await writeFile(dir+'/wordlist.txt',text);
+if(notice)await writeFile(dir+'/wordlist-notice.txt',notice);
+await writeFile(dir+'/_headers','/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Cache-Control: no-cache\n/images/*\n  Cache-Control: public, max-age=86400\n');
+const html=(await readFile('dist/index.html','utf8')).replace('</head>','<meta name="game-home" content="'+home.origin+'"></head>');
+await writeFile('dist/server/config.mjs','export const home='+JSON.stringify(home.origin)+',html='+JSON.stringify(html)+';\n');
+await writeFile('dist/server/lexicon.mjs',`import {contains} from '../../worker/lexicon.mjs';
+import {wordsOnBoard} from '../rules.mjs';
+const sorted=${JSON.stringify(text)};
+const start=${text.length-words.join('\n').length-1};
+export const version='${version}';
+export const allowed=word=>contains(sorted,word,start);
+export function isSolved(board){
  const {complete,words}=wordsOnBoard(board);
- if(!complete)return false;
- dict??=new Set(assets['/wordlist.txt'].trim().toUpperCase().split(/\\s+/));
- return words.every(({word})=>dict.has(word));
+ return complete&&words.every(({word})=>allowed(word));
 }
-export default {async fetch(req,env){
- const url=new URL(req.url),p=url.pathname;
- if(p==='/api/challenge'){
-  try{return env.DB?await challengeApi(req,env.DB,isSolved):error('Challenges are unavailable.',503)}
-  catch(e){console.error('No Q challenge:',e.message);return error('Could not access this challenge.',503)}
- }
- if(p==='/api/history'){
-  try{return env.DB?await historyApi(req,env.DB,isSolved):error('History is unavailable.',503)}
-  catch(e){console.error('No Q history:',e.message);return error('Could not access game history.',503)}
- }
- if(p==='/api/room'){
-  try{return env.DB?await roomApi(req,env.DB,isSolved):error('Rooms aren’t available right now.',503)}
-  catch(e){console.error('No Q room:',e.message);return error('Room connection interrupted. Try again.',503)}
- }
- if(req.method!=='GET'&&req.method!=='HEAD')return new Response(null,{status:405});
- return serveAsset(url,req.method==='HEAD',env.DB);
-}};
-`;
-await mkdir('dist/server',{recursive:true});await writeFile('dist/server/index.js',worker);
+`);
+await writeFile('dist/server/index.js',"export {default} from '../../tools/node-handler.mjs';\n");
+await writeFile('.noq/client.js','');

@@ -581,7 +581,8 @@ import {createChallenges} from './challenge.mjs';
 import {restoreChallengeDice} from './dice.mjs';
 import {highlights} from './records.mjs';
 const challengeCode=new URL(location.href).searchParams.get('challenge');
-const key='qless-tabletop-v5'+(challengeCode?'-challenge-'+challengeCode:'');
+const key='noq-tabletop-v1'+(challengeCode?'-challenge-'+challengeCode:'');
+import {roomLink} from './room-link.mjs';
 import {boardImage,createArchive,deviceId,newId,setupHistory} from './history.mjs';
 import {drawGrid,openShare,timeLabel} from './share.mjs';
 let storage,device;
@@ -589,7 +590,7 @@ try{device=deviceId(localStorage);storage=localStorage}catch{device=newId()}
 const headers={'Content-Type':'application/json','X-Qless-Device':device};
 const archive=createArchive(storage,async body=>{
  const response=await fetch('/api/history',{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
- if(!response.ok)throw Error('History unavailable');
+ if(!response.ok)throw Object.assign(Error('History unavailable'),{status:response.status});
  return response.json();
 });
 const challenges=createChallenges(headers,storage,()=>clockOn);
@@ -793,7 +794,7 @@ function mount(){
   e.onkeydown=event=>{const offset={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];if(!offset||rolling||active.size)return;event.preventDefault();
    const target=dropCell(i,d.x/cell+offset[0],d.y/cell+offset[1]);
    if(roomState){
-    if(roomState.locks[i]||roomState.pending.has(i)||roomState.closed)return;
+    if(!roomState.connected||roomState.locks[i]||roomState.closed)return;
     const session=roomState,lease=newLease();
     act({op:'grab',i,lease,round:session.round}).then(async ok=>{
      if(ok&&roomState===session&&await act({op:'drop',i,lease,x:target[0],y:target[1]}))msg(describeDie(i));
@@ -925,7 +926,7 @@ table.onpointerdown=e=>{
  if(e.button!==0||rolling)return;
  presence(e,true);
  const el=e.target.closest('[data-die]'),i=el?Number(el.dataset.die):-1;
- if(i<0||isLocal(i)||roomState?.locks[i]||roomState?.pending.has(i)||roomState?.closed)return;
+ if((roomState&&!roomState.connected)||i<0||isLocal(i)||roomState?.locks[i]||roomState?.closed)return;
  if(viewFrame){stopView();viewTarget=currentView()}
  const d=dice[i],p=el._render??[d.x,d.y,0,0,0];
  const a={i,x:e.clientX-boardLeft,y:e.clientY-boardTop,ox:p[0],oy:p[1],homeX:d.x,homeY:d.y,rx:0,ry:0,view:currentView(),
@@ -977,14 +978,14 @@ table.onpointermove=e=>{
   if(active.get(e.pointerId)!==a||a.dropping)return;
   const tx=a.ox+a.rx,ty=a.oy+a.ry;
   const dt=cap((now-a.lastFrame)/1000,.001,.042);a.lastFrame=now;
-  if(reduced.matches){a.pose=[tx,ty,0,0,0];a.v.fill(0);renderPose(a.i,a.pose);a.frame=0;return}
+  if(reduced.matches){a.pose=[tx,ty,0,0,0];a.v.fill(0);renderPose(a.i,a.pose);a.frame=0;pokeRoom();return}
   [a.pose[0],a.v[0]]=spring(a.pose[0],a.v[0],tx,dt,44);
   [a.pose[1],a.v[1]]=spring(a.pose[1],a.v[1],ty,dt,44);
   const tz=a.lean*8+cap(a.v[0]/48,-23,23),pitch=11-cap(a.v[1]/63,-16,16);
   for(const [k,target] of [[2,tz],[3,pitch],[4,1]])[a.pose[k],a.v[k]]=spring(a.pose[k],a.v[k],target,dt,31);
   renderPose(a.i,a.pose);
   if(Math.hypot(a.pose[0]-tx,a.pose[1]-ty)>.25||Math.hypot(a.v[0],a.v[1])>4||Math.abs(a.pose[2]-tz)+Math.abs(a.pose[3]-pitch)+Math.abs(a.pose[4]-1)>.3)a.frame=requestAnimationFrame(tick);
-  else a.frame=0;
+  else {a.frame=0;pokeRoom()}
  };a.frame=requestAnimationFrame(tick)}
 };
 async function release(e){
@@ -1004,18 +1005,12 @@ async function release(e){
   // Pointer IDs (especially the mouse) can be reused before the server
   // acknowledges this drop. Keep the die reserved under its own gesture.
   active.delete(e.pointerId);active.set(a,a);
-  let uncertain=false;
+  // WebSocket ordering guarantees grab precedes drop even on a slow
+  // network. The room validates the gesture lease before applying either.
   const drop={op:'drop',i:a.i,lease:a.lease,x,y};
-  if(await a.claim&&active.has(a)){
-   if(a.started&&!cancelled)uncertain=await act(drop,true)==='unknown';
-   else await act({op:'release',i:a.i,lease:a.lease});
-  }
+  await act(a.started&&!cancelled?drop:{op:'release',i:a.i,lease:a.lease});
   if(roomState!==room||!active.has(a))return;
   active.delete(a);
-  if(uncertain&&!room.closed){
-   room.pending.set(a.i,{drop,retried:false});
-   pokeRoom();return;
-  }
   Object.assign(d,room.board[a.i]);
   el.setAttribute('aria-label',describeDie(a.i));
   if(!active.size)layout(true);
@@ -1413,12 +1408,12 @@ async function checkWords(){
  finally{clearTimeout(pending);if(run===reviewRun)btn.removeAttribute('aria-busy')}
 }
 $('check').onclick=checkWords;$('review-retry').onclick=checkWords;
-let roomState=null, lastCursor=null, roomTimer=null, roomPending=false, badInvite=false;
+let roomState=null, lastCursor=null, roomPending=false, badInvite=false;
 let staging=false,roomAttempt=0,retrySeat=null;
 let clockOn=true,clockStart=Date.now(),clockEnd=null,soloWins=new Set();
 try{
- clockOn=localStorage.getItem('qless-clock-on')!=='off';
- const saved=JSON.parse(localStorage.getItem(key+'-clock') ?? (challengeCode?null:localStorage.getItem('qless-clock-solo')));
+ clockOn=localStorage.getItem('noq-clock-on')!=='off';
+ const saved=JSON.parse(localStorage.getItem(key+'-clock'));
  if(Number.isFinite(saved?.start)&&saved.start>0&&saved.start<=Date.now()){
   clockStart=saved.start;clockEnd=Number.isFinite(saved.end)?saved.end:null;
   if(/^[a-f0-9]{32}$/.test(saved.gameId))gameId=saved.gameId;
@@ -1450,16 +1445,16 @@ function finishClock(at,deferPaint=false){
  clockEnd=at;storeClock();
  if(!deferPaint)paintClock();
 }
-$('clock-toggle').onclick=()=>{clockOn=!clockOn;try{localStorage.setItem('qless-clock-on',clockOn?'on':'off')}catch{}paintClock()};
+$('clock-toggle').onclick=()=>{clockOn=!clockOn;try{localStorage.setItem('noq-clock-on',clockOn?'on':'off')}catch{}paintClock()};
 setInterval(()=>{if(clockOn&&clockEnd===null&&!document.hidden)paintClock()},250);
 const roomId=()=>new URL(location.href).searchParams.get('room');
 const playerName=$('player-name');
-try{playerName.value=localStorage.getItem('qless-name')||''}catch{}
+try{playerName.value=localStorage.getItem('noq-name')||''}catch{}
 let nameTimer=0,nameSending=false;
 function saveName(){
  clearTimeout(nameTimer);nameTimer=0;
  const updated=playerName.value.trim();
- try{if(updated)localStorage.setItem('qless-name',updated);else localStorage.removeItem('qless-name')}catch{}
+ try{if(updated)localStorage.setItem('noq-name',updated);else localStorage.removeItem('noq-name')}catch{}
  const session=roomState,name=updated||'Player';
  if(!session||session.closed||nameSending||name===session.name)return;
  nameSending=true;
@@ -1472,14 +1467,9 @@ playerName.addEventListener('input',()=>{clearTimeout(nameTimer);nameTimer=setTi
 playerName.addEventListener('blur',saveName);
 playerName.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();saveName();playerName.blur()}});
 const peerEls=new Map(), carries=new Map(), tints=['#e5a9ff','#7ae8ff','#ffb77b','#a7f2a2','#fff097','#ff99ad','#99b3ff','#f891e3'];
-let syncing=false,cursorSeq=Date.now()*1000,cursorStamp=0,cursorKey="";
+let cursorSeq=Date.now()*1000,cursorStamp=0,cursorKey="";
 const newLease=()=>crypto.randomUUID().replaceAll('-','');
-const pollFast=88,pollIdle=650;
-let lastPoll=-Infinity,pollAt=Infinity,fastUntil=0;
-function encourageFastPoll(){fastUntil=performance.now()+900}
-function queuePoll(delay){
- clearTimeout(roomTimer);pollAt=performance.now()+delay;roomTimer=setTimeout(tickRoom,delay);
-}
+let motionTimer,lastMotion=-Infinity;
 const playerColor=id=>id?tints[(parseInt(id.slice(0,1),16)||0)%tints.length]:'#d4f879';
 const pointerPath='M3.5 6.1C3 2.5 6.3 1 9.1 3L21 11.3c3.6 2.5 3.1 6.5-.9 7.6l-4 1.1c-1.1.3-1.7 1-2.2 2.1l-1.2 3c-1.4 3.2-5.3 2.5-6-1Z';
 let nativeColor=null;
@@ -1560,18 +1550,26 @@ function cursorPayload(){
  const point=a?.cursor??lastCursor;
  if(!point){if(cursorKey){cursorSeq++;cursorKey=''}return null;}
  // Send coordinates on the shared grid, independent of this player's pan.
- const p=a&&viewDrag===a?rebasePose([...a.pose],viewTarget,currentView()):a?.pose;
+ // Send the drag target, without stacking the sender's spring delay on
+ // top of interpolation and the receiving display's spring.
+ const raw=a&&Number.isFinite(a.rx)?[a.ox+a.rx,a.oy+a.ry,...a.pose.slice(2)]:a?.pose;
+ const p=a&&viewDrag===a?rebasePose(raw,viewTarget,currentView()):raw;
  const packet={...point,grab:!!a,...(p?{pose:{i:a.i,x:p[0]/cell,y:p[1]/cell,tilt:p[2],pitch:p[3],lift:p[4]}}:{})};
  const key=JSON.stringify(packet);
  if(key!==cursorKey){cursorSeq++;cursorStamp=performance.now();cursorKey=key}
  return {...packet,seq:cursorSeq,time:cursorStamp};
 }
 function pokeRoom(){
- if(!roomState||roomState.closed)return;
- encourageFastPoll();
- if(syncing||roomState.failures)return;
- const delay=Math.max(0,lastPoll+pollFast-performance.now());
- if(performance.now()+delay+6<pollAt)queuePoll(delay);
+ const s=roomState;
+ if(!s||!s.connected||motionTimer)return;
+ motionTimer=setTimeout(()=>{
+  motionTimer=null;
+  if(s!==roomState||!s.connected)return;
+  const pointer=[...active.values()].find(a=>a.started&&!a.dropping);
+  const cursor=cursorPayload();
+  s.link.move(cursor,cursorSeq,pointer?.lease);
+  lastMotion=performance.now();
+ },Math.max(0,50-(performance.now()-lastMotion)));
 }
 function clearCarry(i){
  const tile=elements[i];if(!tile)return;
@@ -1656,7 +1654,8 @@ function drawNetwork(now){
   const label=el.lastElementChild;
   label.style.transform='translate(min(0px, '+(boardW-x-30)+'px - 100%), '+(el._above?'-64px':'16px')+')';
   pending||=t<newest.t||Math.abs(el._tilt-targetTilt)>.16||Math.hypot(targetX-x,targetY-y)>.2;
-  const q=sampleTrack(track,t,'pose');
+  // Begin lifting as soon as the first pose arrives, including after idle.
+  const q=sampleTrack(track,t,'pose')??newest.pose;
   if(!q||!roomState||rolling)continue;
   const [i,px,py,tilt,pitch,lift]=q;
   if(!canRenderCarry(roomState.locks[i],id,carries.get(i),t<newest.t)||isLocal(i))continue;
@@ -1690,18 +1689,17 @@ function renderPeers(peers){
   if(!el){
    el=document.createElement('div');cursorArt(el);el.style.visibility='hidden';el.setAttribute('aria-hidden','true');
    el.style.setProperty('--tint',playerColor(p.id));table.append(el);peerEls.set(p.id,el);
-   el._track=[];el._delay=125;el._interval=105;el._jitter=12;
+   el._track=[];el._delay=65;el._interval=50;el._jitter=12;
   }
   const l=el.querySelector('b');if(l.textContent!==p.name)l.textContent=p.name;
   const seq=p.cursor.seq??0,last=el._track.at(-1);
   if(last&&(seq?seq<=last.seq:JSON.stringify(p.cursor)===last.raw))continue;
-  encourageFastPoll();
   if(last){
    const gap=now-last.arrival;
-   if(gap>500){el._track.length=0;el._played=0;el._offset=undefined}
+   if(gap>150||(!last.pose&&p.cursor.pose)){el._track.length=0;el._played=0;el._offset=undefined;el._delay=55;el._interval=50;el._jitter=6}
    else{
     el._jitter=.8*el._jitter+.2*Math.abs(gap-el._interval);el._interval=.78*el._interval+.22*gap;
-    el._delay+=cap(cap(el._interval*1.12+el._jitter*.9,120,240)-el._delay,-12,12);
+    el._delay+=cap(cap(el._interval*1.12+el._jitter*.9,55,160)-el._delay,-12,12);
    }
   }
   const q=p.cursor.pose;
@@ -1762,7 +1760,7 @@ function paintRoomCount(peers){
  $('room-count').hidden=!!roomState.failures||roomState.closed;
  if(!$('room-count').hidden&&$('room-info').textContent!==$('room-count-label').textContent)$('room-info').textContent=$('room-count-label').textContent;
 }
-function applyRoom(r,seq=0){
+function applyRoom(r){
  const s=roomState;
  if(!s||r.v<s.v)return;
  const changed=s.v!==r.v;
@@ -1772,7 +1770,7 @@ function applyRoom(r,seq=0){
  const geometry=r.board.some((d,i)=>d.x!==s.board[i]?.x||d.y!==s.board[i]?.y);
  Object.assign(s,{v:r.v,round:r.round,locks:r.locks,board:r.board,solvedAt:r.solvedAt,startedAt:r.startedAt,wins});
  if(rerolled){
-  s.pending.clear();clearDrags();carries.clear();
+  clearDrags();carries.clear();
   for(const peer of peerEls.values()){peer._track.length=0;peer._played=0;peer._offset=undefined}
   animateRoll(r.board,r.startedAt);
  }else if(!rolling||geometry||Object.keys(r.locks).length){
@@ -1784,15 +1782,6 @@ function applyRoom(r,seq=0){
   dice.forEach((d,i)=>{
    if(local.has(i))return;
    const tile=elements[i],next=r.board[i],moved=d.x!==next.x||d.y!==next.y,changedFace=d.letter!==next.letter;
-   const pending=s.pending.get(i);
-   if(pending){
-    if(r.locks[i]===s.id){
-     // A snapshot, not a timeout, decides whether the predicted placement was accepted.
-     if(!pending.retried){pending.retried=true;void act(pending.drop,true)}
-     return;
-    }
-    s.pending.delete(i);Object.assign(d,next);tile.setAttribute('aria-label',describeDie(i));landDie(i,[d.x,d.y]);return;
-   }
    if(moved||changedFace){
     const start=tile._render??[d.x,d.y,0,0,0];
     Object.assign(d,next);
@@ -1808,17 +1797,18 @@ function applyRoom(r,seq=0){
   });
   if(geometry&&!active.size)layout(true);
  }
- if(changed)elements.forEach((el,i)=>{
+ elements.forEach((el,i)=>{
   const holder=r.locks[i];
   el.classList.toggle('held',!!holder);
   if(holder)el.style.setProperty('--holder',playerColor(holder));
  });
- // Presence can change without a new board version. Ignore late polls
- // that would hide or resurrect a pointer, while still honoring new locks.
- if(seq>=(s.presenceSeq??0)){
-  s.presenceSeq=seq;paintRoomCount(r.peers);renderPeers(r.peers);
+ s.peers=r.peers;
+ paintRoomCount(r.peers);renderPeers(r.peers);
+ if(carries.size)requestNetworkDraw();
+ if(s.connected){
+  $('room-health').hidden=!r.pendingSave;
+  $('room-health-text').textContent=r.pendingSave?'Saving game…':'';
  }
- if(changed&&carries.size)requestNetworkDraw();
  if(changed)clearShare();
  if(r.solvedAt)finishClock(r.solvedAt,freshWin);
  if(changed){
@@ -1866,18 +1856,36 @@ function showRoomSetup(resuming=false){
  if(!resuming)$('rooms').showModal();
 }
 function rememberRoom(r,name){
- try{sessionStorage.setItem('qless-seat:'+r.code,JSON.stringify({token:r.token,name}))}catch{}
+ try{sessionStorage.setItem('noq-seat:'+r.code,JSON.stringify({token:r.token,name}))}catch{}
 }
 function savedSeat(){
- try{return JSON.parse(sessionStorage.getItem('qless-seat:'+roomId()))}catch{return null}
+ try{return JSON.parse(sessionStorage.getItem('noq-seat:'+roomId()))}catch{return null}
 }
-function forgetRoom(code){try{sessionStorage.removeItem('qless-seat:'+code)}catch{}}
+function forgetRoom(code){try{sessionStorage.removeItem('noq-seat:'+code)}catch{}}
 function showRoom(r,name){
- staging=false;clearTimeout(roomTimer);
- roomState={code:r.code,token:r.token,id:r.id,name,v:-1,round:r.round,board:r.board,locks:r.locks,startedAt:r.startedAt,wins:r.wins??[],pending:new Map(),netSeq:0,healthSeq:0,failures:0,closed:false};
+ staging=false;clearTimeout(motionTimer);motionTimer=null;
+ roomState={code:r.code,token:r.token,id:r.id,name,v:-1,round:r.round,board:r.board,locks:r.locks,startedAt:r.startedAt,wins:r.wins??[],connected:false,failures:0,closed:false};
  $('room-status').textContent='';setLink(r.code,r.id);rememberRoom(r,name);paintRoomHealth('ok');
  dice=r.board.map(d=>({...d}));mount();resetClock(r.startedAt);applyRoom({...r,peers:r.peers??[]});
- persistShared();roomUI();encourageFastPoll();queuePoll(0);
+ persistShared();roomUI();
+ const s=roomState;
+ s.link=roomLink(s,{
+  snapshot:applyRoom,
+  motion:({motion,cursor})=>{
+   const peer=s.peers.find(p=>p.id===motion);
+   if(peer){peer.cursor=cursor;renderPeers(s.peers)}
+  },
+  health:mode=>{
+   if(s!==roomState)return;
+   s.connected=mode==='ok';
+   if(!s.connected){
+    clearDrags();carries.clear();renderPeers([]);
+    dice=s.board.map(d=>({...d}));mount();
+    s.locks={};lastCursor=null;cursorKey='';
+   }
+   paintRoomHealth(mode,s);
+  }
+ });
 }
 async function openRoom(join,resume=null){
  if(roomPending||!staging)return;
@@ -1897,7 +1905,7 @@ async function openRoom(join,resume=null){
    api({op:'leave',code:r.code,token:r.token}).catch(()=>{});
    return;
   }
-  try{localStorage.setItem('qless-name',name)}catch{}
+  try{localStorage.setItem('noq-name',name)}catch{}
   if(resume&&$('rooms').open)$('rooms').close();
   fitPanel($('rooms'),()=>showRoom(r,name));
   retrySeat=null;
@@ -1912,10 +1920,8 @@ async function openRoom(join,resume=null){
   }
  }
 }
-function paintRoomHealth(mode,s=roomState,seq=0){
+function paintRoomHealth(mode,s=roomState){
  if(s){
-  if(seq&&seq<s.healthSeq)return;
-  if(seq)s.healthSeq=seq;
   s.failures=mode==='retry'?s.failures+1:0;
   s.expired=mode==='expired';
   s.closed=s.expired||mode==='closed';
@@ -1932,41 +1938,21 @@ function paintRoomHealth(mode,s=roomState,seq=0){
   roomUI();
  }
 }
-async function act(body,details=false){
+async function act(body){
  const s=roomState;
- if(!s||s.closed)return details?'rejected':false;
- const seq=++s.netSeq,cursor=cursorPayload();
- try{
-  const r=await api({...body,code:s.code,token:s.token,cursor,cursorSeq,held:[...active.values()].filter(a=>!a.dropping).map(a=>a.i)});
-  if(roomState!==s)return details?'rejected':false;
-  const wasDown=s.failures>0;
-  paintRoomHealth('ok',s,seq);applyRoom(r,seq);
-  if(r.notice){msg(r.notice);if($('rooms').open)$('room-status').textContent=r.notice}
-  else if(wasDown)$('room-status').textContent='';
-  return details?(r.notice?'rejected':'applied'):!r.notice;
- }catch(e){
-  if(roomState!==s)return details?'rejected':false;
-  const ended=e.status===401||e.status===404;
-  const uncertain=!e.status||e.status>=500||e.status===408;
-  if(ended)forgetRoom(s.code);
-  if(ended||uncertain)paintRoomHealth(e.status===404?'expired':ended?'closed':'retry',s,seq);
-  if(!s.closed&&$('rooms').open)$('room-status').textContent=uncertain?'Reconnecting…':e.message;
-  return details?(uncertain?'unknown':'rejected'):false;
- }
-}
-async function tickRoom(){
- const session=roomState;pollAt=Infinity;
- if(!session||session.closed)return;
- if(syncing){queuePoll(100);return}
- if(!document.hidden){lastPoll=performance.now();syncing=true;try{await act({op:'sync'})}finally{syncing=false}}
- if(roomState!==session||session.closed)return;
- const activeNetwork=active.size||session.pending.size||Object.keys(session.locks).length||performance.now()<fastUntil;
- queuePoll(document.hidden?2000:session.failures?Math.min(800*2**(session.failures-1),4000):activeNetwork?pollFast:pollIdle);
+ if(!s?.connected)return false;
+ const result=await s.link.action(body);
+ if(!result||s!==roomState)return false;
+ if(result.notice){msg(result.notice);if($('rooms').open)$('room-status').textContent=result.notice}
+ return !result.notice;
 }
 function refreshConnection(){
- if(roomState&&!roomState.closed&&!document.hidden&&!syncing)queuePoll(0);
+ if(document.hidden)roomState?.link.pause();
+ else roomState?.link.resume();
 }
 window.addEventListener('online',refreshConnection);
+window.addEventListener('pageshow',refreshConnection);
+window.addEventListener('pagehide',()=>roomState?.link.pause());
 document.addEventListener('visibilitychange',refreshConnection);
 $('room-retry').onclick=$('room-rejoin').onclick=()=>{
  if(roomState?.expired)return restoreSolo();
@@ -2011,10 +1997,10 @@ function restoreSolo({preserveInvite=false}={}){
   // Fork the last confirmed resting board, not anyone’s in-flight drag.
   dice=current.board.map(d=>({...d}));
   clockStart=current.startedAt;clockEnd=current.solvedAt??null;soloWins=new Set(current.wins);
-  forgetRoom(current.code);
+  current.link.close();forgetRoom(current.code);
   void api({op:'leave',code:current.code,token:current.token,cursor:null}).catch(()=>{});
  }
- roomState=null;badInvite=false;clearTimeout(roomTimer);pollAt=Infinity;lastCursor=null;cursorKey='';
+ roomState=null;badInvite=false;clearTimeout(motionTimer);motionTimer=null;lastCursor=null;cursorKey='';
  paintRoomHealth('ok');
  if(!preserveInvite){setLink(null);retrySeat=null;}
  const held=clearDrags();carries.clear();renderPeers([]);
@@ -2052,19 +2038,6 @@ if(challengeCode){
 try{
  const current=JSON.parse(localStorage.getItem(key));
  if(validSavedDice(current?.dice))dice=current.dice;
- else {
-  const old=JSON.parse(localStorage.getItem('qless-tabletop-v4'))?.dice;
-  if(old?.length===faces.length){
-   const match=Array(12).fill(-1);
-   const assign=(j,seen)=>faces.some((f,i)=>{
-    if(seen.has(i)||!f.includes(old[j].letter))return false;
-    seen.add(i);
-    if(match[i]<0||assign(match[i],seen)){match[i]=j;return true}
-    return false;
-   });
-   if(old.every((_,j)=>assign(j,new Set())))dice=match.map((j,id)=>({...old[j],id}));
-  }
- }
 }catch{}
 if(!dice.length){dice=spread(roll());resetClock();save()}
 mount();
@@ -2075,7 +2048,7 @@ if(clockEnd!==null){
 }
 storeClock();paintClock();
 if(roomId()){
- retrySeat=performance.getEntriesByType('navigation')[0]?.type==='reload'?savedSeat():null;
+ retrySeat=savedSeat();
  showRoomSetup(!!retrySeat?.token);
  if(retrySeat?.token){
   const slow=setTimeout(()=>{if(staging&&!$('rooms').open)$('rooms').showModal()},250);

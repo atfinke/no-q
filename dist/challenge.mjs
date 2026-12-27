@@ -89,26 +89,26 @@ export function createChallenges(headers,storage,clockVisible){
   try{storage?.setItem(key,value)}catch{}
  }
  // The toolbar dot follows the same read receipts as the comparison.
- let alertVersion=0,alertTimer,latest;
+ let alertVersion=0,lastAlert=0,latest;
  function displayAlert(alert){
   const history=$('history-open');
   latest=alert?.code;
   history.toggleAttribute('data-alert',!!latest);
   history.setAttribute('aria-label',latest?'Game History, new challenge results':'Game History');
  }
- function scheduleAlerts(){
-  clearTimeout(alertTimer);
-  if(!document.hidden)alertTimer=setTimeout(refreshAlerts,60000);
- }
+ // No background polling. Refresh during activity at most once a minute.
+ window.addEventListener('pointerdown',()=>{
+  if(Date.now()-lastAlert>60000&&!dialog.open)refreshAlerts();
+ },{passive:true});
  async function refreshAlerts(){
-  clearTimeout(alertTimer);
   if(document.hidden)return;
+  lastAlert=Date.now();
   const version=++alertVersion;
   try{
    const result=await request({op:'list',alerts:'only'});
    if(version===alertVersion)displayAlert(result.alert);
   }catch{/* Keep the last known badge through a disconnection. */}
-  finally{if(version===alertVersion)scheduleAlerts()}
+
  }
  window.addEventListener('online',()=>{
   refreshAlerts();
@@ -125,8 +125,8 @@ export function createChallenges(headers,storage,clockVisible){
  // nickname is just the initial suggestion, never changed by a challenge.
  function preferences(timeLabel,canShareTime=true){
   const options=node('div',null,'invite-options');
-  const name=field(saved('qless-challenge-name')??saved('qless-name')??'');
-  const preferred=saved('qless-challenge-time');
+  const name=field(saved('noq-challenge-name')??saved('noq-name')??'');
+  const preferred=saved('noq-challenge-time');
   const time=timeOption(timeLabel,preferred===null?clockVisible():preferred==='on');
   const input=name.querySelector('input'),toggle=time.querySelector('input');
   options.append(name);
@@ -135,15 +135,15 @@ export function createChallenges(headers,storage,clockVisible){
    return {name:input.value.trim(),showTime:canShareTime&&toggle.checked};
   }
   function save({name,showTime}){
-   remember('qless-challenge-name',name);
-   if(canShareTime)remember('qless-challenge-time',showTime?'on':'off');
+   remember('noq-challenge-name',name);
+   if(canShareTime)remember('noq-challenge-time',showTime?'on':'off');
   }
   return {options,values,save};
  }
 
  function invite(solution){
   const physical=solution.mode==='physical';
-  const key='qless-invite:'+(physical?'physical:':'')+solution.board.map(d=>d.letter).join('')+':'+arrangementKey(solution.board)+':'+solution.elapsedMs;
+  const key='noq-invite:'+(physical?'physical:':'')+solution.board.map(d=>d.letter).join('')+':'+arrangementKey(solution.board)+':'+solution.elapsedMs;
   const {options,values,save}=preferences('Include time',solution.elapsedMs!=null);
   const actions=node('div',null,'challenge-actions');
   const message=node('p','','challenge-message');
@@ -219,13 +219,11 @@ export function createChallenges(headers,storage,clockVisible){
  // Keep the first finished arrangement intact if a response is lost or the
  // player moves tiles before reconnecting.
  function submit(code,board,elapsedMs){
-  const key='qless-submission:'+code;
+  const key='noq-submission:'+code;
   const previous=pending.get(code);
   if(previous?.task)return previous.task;
   let first=previous?.first;
   if(!first)try{first=JSON.parse(saved(key))}catch{}
-  // Older queue entries stored only the tiles.
-  if(Array.isArray(first))first={board:first};
   if(!first){
    if(!board)return null;
    first={board:board.map(({id,x,y,letter})=>({id,x,y,letter}))};
@@ -233,7 +231,7 @@ export function createChallenges(headers,storage,clockVisible){
    remember(key,JSON.stringify(first));
   }
   const entry={first};
-  entry.task=request({op:'submit',code,board:first.board,finishedAt:first.finishedAt}).then(()=>{
+  entry.task=request({op:'submit',code,ackOnly:true,board:first.board,finishedAt:first.finishedAt}).then(()=>{
    try{storage.removeItem(key)}catch{}
    return true;
   }).catch(()=>{entry.task=null;return false});
@@ -274,7 +272,7 @@ export function createChallenges(headers,storage,clockVisible){
  // Keep an anchor within a particular board, even if the viewport changes.
  // Save only after scrolling settles. Passing over a board isn't a read.
  function trackBoards(code,solutions,content,restore){
-  const key='qless-position:'+code;
+  const key='noq-position:'+code;
   const unread=new Map(solutions.filter(s=>!s.seen&&!s.mine).map(s=>[s.boardId,s]));
   const rows=[...content.children],sending=new Set();
   const header=dialog.querySelector('.panel-head'),jump=$('challenge-new');
@@ -411,6 +409,7 @@ export function createChallenges(headers,storage,clockVisible){
   if(scroll!=null)dialog.scrollTop=scroll;
   trackBoards(code,solutions,content,scroll==null);
   // Append new solves without moving the reader back to the top.
+  let checks=0;
   async function check(){
    if(current!==run||!dialog.open)return;
    if(!document.hidden){
@@ -431,7 +430,7 @@ export function createChallenges(headers,storage,clockVisible){
      }
     }catch{/* Keep the current boards during transient network errors. */}
    }
-   if(current===run)poll=setTimeout(check,12000);
+   if(current===run&&++checks<6)poll=setTimeout(check,Math.min(60000,12000*checks));
   }
   poll=setTimeout(check,count===1?5000:12000);
  }
@@ -443,7 +442,7 @@ export function createChallenges(headers,storage,clockVisible){
   },250);
   try{
    const preview=await request({op:'open',code});
-   if(!preview.solved&&preview.startedAt!=null&&saved('qless-submission:'+code)){
+   if(!preview.solved&&preview.startedAt!=null&&saved('noq-submission:'+code)){
     const recovered=await submit(code);
     if(current!==run)return;
     if(recovered)return compare(code);
@@ -556,7 +555,7 @@ export function createChallenges(headers,storage,clockVisible){
      status.textContent=navigator.onLine?'Couldn’t load challenges.':'You’re offline.';
      more.hidden=false;more.textContent='Try Again';
     });
-   }finally{clearTimeout(slow);more.disabled=false;scheduleAlerts()}
+   }finally{clearTimeout(slow);more.disabled=false;lastAlert=Date.now()}
   }
   load();
  }

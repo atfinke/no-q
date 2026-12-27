@@ -41,17 +41,38 @@ async function setup({width=390,height=700,hz=60,dice=board,i=0,url=base,code,sl
  p.on('pageerror',e=>errors.push(e.message));
  const c=await p.context().newCDPSession(p);
  await p.addInitScript(({dice,key,device})=>{
+  window.net={delay:0,offline:false};
+  // WebSocket frames share ordering even when the simulated delay changes.
+  window.WebSocket=class extends WebSocket{
+   constructor(...args){
+    super(...args);net.socket=this;this.next=0;
+    if(net.offline)this.close();
+   }
+   send(message){
+    const now=performance.now();
+    this.next=Math.max(this.next,now+net.delay);
+    if(this.next===now)return super.send(message);
+    setTimeout(()=>{if(this.readyState===1)super.send(message)},this.next-now);
+   }
+  };
   let seed=78532;
   Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-  localStorage.setItem('qless-device',device);
+  localStorage.setItem('noq-device',device);
   localStorage.setItem(key,JSON.stringify({dice}));
   localStorage.setItem(key+'-clock',JSON.stringify({start:Date.now()-34000}));
   requestAnimationFrame(function tick(t){window.lastFrame=t;requestAnimationFrame(tick)});
- },{dice,key:'qless-tabletop-v5'+(code?'-challenge-'+code:''),device:keys[i]});
+ },{dice,key:'noq-tabletop-v1'+(code?'-challenge-'+code:''),device:keys[i]});
  let elapsed=0;
  const holds=[];
  const wait=ms=>new Promise(release=>holds.push({at:elapsed+ms,release}));
  const options={lag:0,offline:false};
+ async function network(delay,offline=false){
+  options.lag=delay;options.offline=offline;
+  await p.evaluate(({delay,offline})=>{
+   net.delay=delay;net.offline=offline;
+   if(offline)net.socket?.close();
+  },{delay,offline});
+ }
  await p.route('**/*',async r=>{
   const req=r.request(),u=req.url();
   if(u.startsWith('https://api.dictionaryapi.dev/')){
@@ -124,7 +145,7 @@ async function setup({width=390,height=700,hz=60,dice=board,i=0,url=base,code,sl
  let down=false;
  const mouse=(type,x,y)=>{if(type!=="mouseMoved")down=type==="mousePressed";return send("Input.dispatchMouseEvent",{type,x,y,button:down||type==="mouseReleased"?"left":"none",buttons:+down,clickCount:type==="mouseMoved"?0:1})};
  const key=(id,key)=>p.evaluate(([id,key])=>document.querySelector('[data-die="'+id+'"]').dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true})),[id,key]);
- return {p,c,run,record,frame,click,skip,center,mouse,touch,key,input,options};
+ return {p,c,run,record,frame,click,skip,center,mouse,touch,key,input,options,network};
 }
 async function solo(){
  const {p,run,skip,click,touch,center,key}=await setup();
@@ -265,18 +286,18 @@ async function together(){
   if(f===15)await a.mouse('mousePressed',u,v);
   if(f>=16&&f<=45)await a.mouse('mouseMoved',u+3*(f-15),v+4*(f-15));
   if(f===46)await a.mouse('mouseReleased',u+90,v+120);
-  if(f===24)a.options.lag=85;
+  if(f===24)await a.network(85);
   if(f===57)await b.touch('End');
-  if(f===70)a.options.lag=0;
+  if(f===70)await a.network(0);
  },b);
  await b.p.bringToFront();await b.run('idle',113,async f=>{
   if(f<=27)await a.mouse('mouseMoved',u+f*9,v+f*3);
   if(f===88)await a.mouse('mouseMoved',20,14);
  },a);
  await a.p.bringToFront();await a.run('sync',165,async f=>{
-  if(f===3)a.options.offline=true;
+  if(f===3)await a.network(0,true);
   if(f===12)await b.key(3,'ArrowDown');
-  if(f===34){a.options.offline=false;await a.p.evaluate(()=>window.dispatchEvent(new Event('online')))}
+  if(f===34){await a.network(0);await a.p.evaluate(()=>window.dispatchEvent(new Event('online')))}
   if(f===86)await b.click('#roll');
  },b);
  const labels=p=>p.evaluate(()=>[...document.querySelectorAll('[data-die]')].map(e=>e.getAttribute('aria-label')));
@@ -285,7 +306,7 @@ async function together(){
  const [ax,ay]=await a.center(6),[bx,by]=await b.center(6);
  await a.run('race',81,async f=>{
   if(f===2){
-   b.options.lag=110;
+   await b.network(110);
    await b.touch('Start',bx,by);
    await a.mouse('mousePressed',ax,ay);
   }
@@ -293,7 +314,7 @@ async function together(){
    await b.touch('Move',bx+(195-bx)*(f-2)/22,by+3*(f-2));
    await a.mouse('mouseMoved',ax-4*(f-2),ay+2*(f-2));
   }
-  if(f===24){await b.touch('End');await a.mouse('mouseReleased',ax-84,ay+42);b.options.lag=0}
+  if(f===24){await b.touch('End');await a.mouse('mouseReleased',ax-84,ay+42);await b.network(0)}
  },b);
  assert.deepEqual(await labels(a.p),await labels(b.p));
  await b.p.bringToFront();await b.run('modes',74,async f=>{
