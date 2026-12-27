@@ -21,7 +21,10 @@ test('Solo checkpoints replace stale revisions, strip bearer fields and withhold
  assert.equal(posted.length,0);
  for(let i=0;i<25;i++)stats.move('private',board);
  stats.check('private');
+ stats.reject('private');
+ stats.reject('private');
  assert.equal(posted.length,1);
+ assert.equal(posted[0].rejected,false);
  stats.solve('private',['SNOWBALL','SKATE'],null);
  stats.reroll('private');
  assert.equal(posted.length,3);
@@ -33,6 +36,8 @@ test('Solo checkpoints replace stale revisions, strip bearer fields and withhold
  const parsed=JSON.parse((await db.prepare('SELECT detail FROM qmetrics').bind().first()).detail);
  assert.equal(parsed.token,undefined);
  assert.equal(parsed.crossings,1);
+ assert.equal(parsed.rejected,true);
+ assert.equal(parsed.validationErrors,0);
  const result=await read();
  assert.equal(result.solo.started,1);assert.equal(result.solo.profiles,1);
  assert.equal(result.solo.solved,1);assert.equal(result.solo.rerolled,1);
@@ -44,6 +49,18 @@ test('Solo checkpoints replace stale revisions, strip bearer fields and withhold
  assert.equal((await read()).together.rooms,0);
  assert.equal((await db.prepare('SELECT count(*) n FROM qmetrics').bind().first()).n,2);
 });
+test('dictionary outages and rejected alternate layouts never mark a first solve as a recovery',()=>{
+ const posted=[];
+ const stats=playMetrics(null,new URL('https://example.test/'),null,async rows=>{posted.push(rows.at(-1));return {ok:true}});
+ stats.move('roll',board);
+ stats.validationError('roll');
+ stats.solve('roll',['SNOWBALL','SKATE'],5000);
+ stats.reject('roll');
+ stats.reroll('roll');
+ assert.equal(posted.length,3);
+ assert.equal(posted.at(-1).validationErrors,1);
+ assert.equal(posted.at(-1).rejected,false);
+});
 test('one accepted roll survives two player saves and an unsolved shared reroll',async t=>{
  const {db,read}=setup(t),{admit}=testRooms(db);
  const a=await admit({op:'create',board,profile:key(8)},key(1));
@@ -53,6 +70,10 @@ test('one accepted roll survives two player saves and an unsolved shared reroll'
  const next=await b.send('roll',{board});
  await a.send('grab',{round:next.round,i:11});
  await a.send('drop',{round:next.round,i:11,x:8,y:5});
+ assert.equal((await read()).together.collaborative,0);
+ await b.send('grab',{round:next.round,i:11});
+ await b.send('drop',{round:next.round,i:11,x:8,y:6});
+ assert.equal((await read()).together.collaborative,1);
  await a.send('roll',{round:next.round,board});
  const {together,words}=await read();
  assert.equal(words.find(row=>row.word==='SNOWBALL').count,1);

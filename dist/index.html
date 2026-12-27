@@ -1166,6 +1166,7 @@ async function autoCheckSolo(at=Date.now()){
   const dict=await lookupWords(words.map(({word})=>word));
   if(run!==autoRun||roomState||staging||active.size||rolling)return;
   if(!words.every(({word})=>dict.has(word))){
+   if(!challengeCode)stats.reject(gameId);
    definitions.schedule(words);return;
   }
   finishSolo(signature,settledAt);
@@ -1400,6 +1401,7 @@ async function checkWords(){
   fitPanel($('review'),()=>{
    showShortRuns();
    const groups=reviewGroups(words,dict),valid=groups.every(group=>group.valid);
+   if(complete&&!valid&&!roomState&&!challengeCode)stats.reject(gameId);
    const entries=groups.map(group=>appendWord(group.word,group.valid,true,group.labels));
    if(valid&&!complete&&!shortRuns.length)$('review-note').textContent='Connect all 12 dice.';
    reviewState('results');
