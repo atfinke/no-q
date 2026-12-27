@@ -16,7 +16,7 @@ await mkdir('dist/server',{recursive:true});
 // Only allowlisted browser assets, never the source directory or generated server.
 for(const name of [
  'manifest.webmanifest','metrics.mjs','roll.mjs','rules.mjs','board.mjs','dice.mjs','word-worker.mjs','history.mjs','records.mjs',
- 'panel.mjs','share.mjs','definitions.mjs','challenge.mjs','comparison.mjs','room-link.mjs',
+ 'panel.mjs','share.mjs','shortcuts.mjs','definitions.mjs','challenge.mjs','comparison.mjs','room-link.mjs',
  'import.mjs','editor.mjs','photo-reader.mjs','photo-worker.mjs','photo-resolver.mjs','history.css'
 ]){
  let source=await readFile('dist/'+name,'utf8');
