@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {playMetrics} from '../dist/metrics.mjs';
-import {collect,pruneMetrics,writeMetric} from '../worker/metrics.mjs';
+import {collect,writeMetric} from '../worker/metrics.mjs';
 import {report} from './stats.mjs';
 import {board,key} from './edge-runtime.cjs';
 import {localDB} from './local-db.mjs';
@@ -41,7 +41,8 @@ test('Solo checkpoints replace stale revisions, strip bearer fields and withhold
  assert.equal(result.shapes[0].words,2);assert.equal(result.sources[0].source,'github');
  assert.doesNotMatch(JSON.stringify(result),new RegExp(stats.profile));
  await writeMetric(db,'room',{id:'old',rev:1,started:Date.now()-91*day});
- assert.equal((await pruneMetrics(db)).meta.changes,1);
+ assert.equal((await read()).together.rooms,0);
+ assert.equal((await db.prepare('SELECT count(*) n FROM qmetrics').bind().first()).n,2);
 });
 test('one accepted roll survives two player saves and an unsolved shared reroll',async t=>{
  const {db,read}=setup(t),{admit}=testRooms(db);
@@ -72,4 +73,16 @@ test('a second recipient adds one attempt, a late solve affects only the mature 
  assert.equal(w.created,1);assert.equal(w.profiles,2);assert.equal(w.starts,2);
  assert.equal(w.solved,1);assert.equal(w.wins,1);assert.equal(w.compared,1);
  assert.doesNotMatch(JSON.stringify(result),/private|Alice|Bob|Jane/i);
+});
+
+test('the same storage keeps its profile beyond a year and a reset starts a new one',t=>{
+ let saved;
+ const storage={getItem:()=>saved,setItem:(_,value)=>saved=value};
+ const open=()=>playMetrics(storage,new URL('https://example.test/')).profile;
+ const first=open();
+ const later=Date.now()+366*day;
+ t.mock.method(Date,'now',()=>later);
+ assert.equal(open(),first);
+ saved=null;
+ assert.notEqual(open(),first);
 });
