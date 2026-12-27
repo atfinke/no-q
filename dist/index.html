@@ -15,7 +15,7 @@ button,input{font:inherit}button,summary{touch-action:manipulation;color:inherit
 button:disabled{cursor:default}
 .icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .topbar{position:absolute;z-index:1;top:max(5px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));height:41px;container-type:inline-size;display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);column-gap:4px;align-items:center;pointer-events:none}
-.brand{justify-self:start;display:flex;align-items:center;gap:8px;pointer-events:none}
+.brand{justify-self:start;display:flex;align-items:center;gap:8px;pointer-events:auto}
 .play-mode{display:flex;align-items:stretch;gap:2px;padding:2px;grid-column:2;background:#20342d;border:1px solid #43594e;border-radius:11px;pointer-events:auto}
 .play-mode button{padding:0 12px;min-height:34px;min-width:49px;border:0;border-radius:8px;background:transparent;color:#c6d2c9;font-weight:700;font-size:.875rem;cursor:pointer}
 .play-mode button:last-child{min-width:81px}
@@ -72,7 +72,8 @@ h1{display:flex;align-items:center;gap:4px;margin:0;font-size:1.35rem;font-weigh
 .control:disabled{color:#84988d}
 .control.primary{background:var(--mint);color:var(--ink);font-weight:790}
 @media(hover:hover){.control:not(:disabled):hover{background:#344c40}.control.primary:hover{background:#ebffbb}.die:hover{background:#fffdf3}}
-#table{position:absolute;inset:max(48px,calc(env(safe-area-inset-top) + 43px)) 0 max(72px,calc(env(safe-area-inset-bottom) + 65px));z-index:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;background-color:var(--desk)}
+#table{position:absolute;inset:max(48px,calc(env(safe-area-inset-top) + 43px)) 0 max(72px,calc(env(safe-area-inset-bottom) + 65px));z-index:0;overflow:hidden;touch-action:none;background-color:var(--desk)}
+#table,#table *,#edit-grid,#edit-grid *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #grid{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .die{
  --radius:calc(var(--die,48px)*.22);--lip:inset 0 calc(var(--die,48px)*-.075) #ceccba;
@@ -560,6 +561,8 @@ for(const dialog of document.querySelectorAll('.game-panel'))watchEdges(dialog);
 import {wordsOnBoard,arrangementKey,validatedWins} from "./rules.mjs";
 import {definitionFor,createDefinitionPreloader,resultDefinition,reviewGroups} from "./definitions.mjs";
 const $=id=>document.getElementById(id), table=$('table');
+// WebKit can start selection on a moving face during a long press.
+table.addEventListener('selectstart',event=>event.preventDefault());
 import {createChallenges} from './challenge.mjs';
 import {highlights} from './records.mjs';
 const challengeCode=new URL(location.href).searchParams.get('challenge');

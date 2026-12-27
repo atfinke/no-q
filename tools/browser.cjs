@@ -149,6 +149,28 @@ test('independent profiles share times, read alerts and prefetch authorized comp
 
 });
 
+test('holding and dragging a die keeps the text unselected',async()=>{
+ const p=await browser.newPage({viewport:{width:375,height:660},isMobile:true,hasTouch:true});
+ const key='qless-tabletop-v5',saved=structuredClone(board);
+ saved[11].x+=60;
+ await p.addInitScript(({key,saved})=>localStorage.setItem(key,JSON.stringify({dice:saved})),{key,saved});
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ await p.goto(base);
+ await p.waitForSelector('[data-die]');
+   assert.equal(await p.locator('[data-die] .die-front').first().evaluate(s=>getComputedStyle(s).userSelect),'none');
+   const target=p.locator('[data-die="0"]');
+   const rect=await target.boundingBox();const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+   const client=await p.context().newCDPSession(p);
+   for(const [type,dy] of [['touchStart',0],['touchMove',45],['touchEnd',0]]){
+    await client.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y:y+dy}]});
+    if(!dy&&type==='touchStart')await p.waitForTimeout(650);
+   }
+   await p.waitForTimeout(250);
+   assert.equal(await p.evaluate(()=>getSelection().toString()),'');
+   assert.notEqual(await p.evaluate(key=>JSON.parse(localStorage.getItem(key)).dice[0].y,key),saved[0].y);
+ await p.close();
+});
+
 test('mixed Word Check puts errors before definitions and fits small viewports',async()=>{
  const cells=[[2,4],[1,0],[0,1],[1,1],[3,4],[0,0],[3,0],[0,4],[6,6],[1,4],[2,0],[4,0]];
  const dice=board.map((die,i)=>({...die,x:cells[i][0]*60,y:cells[i][1]*60}));
