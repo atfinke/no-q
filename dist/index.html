@@ -665,7 +665,7 @@ function offerShare(board,elapsedMs,fresh,best){
   resultTimer=setTimeout(reveal,300);
  },reduced.matches?250:370);
 }
-import {faces} from './dice.mjs';
+import {faces,roll} from './dice.mjs';
 import {pairFaces,toss} from './roll.mjs';
 import {cell,dieSize,cap,bounds,closest,boardView,dragPoint} from "./board.mjs";
 const sharedX=4,sharedY=3;
@@ -770,9 +770,6 @@ function spread(letters){
  for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
  const cols=2*mx+1;
  return letters.map((letter,i)=>({id:i,letter,...(pool[i]??{x:(i%cols-mx)*cell,y:(Math.max(top,bottom+1)+Math.floor((i-pool.length)/cols))*cell}),z:i}));
-}
-function roll(){
- return faces.map(f=>f[Math.floor(Math.random()*f.length)]);
 }
 function position(d,lift=0,view){
  const zoom=view?.scale??scale;

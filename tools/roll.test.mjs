@@ -1,7 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {pairFaces,toss} from '../dist/roll.mjs';
-import {faces} from '../dist/dice.mjs';
+import {faces,roll} from '../dist/dice.mjs';
+
+test('each die draws independently from all six faces, including repeats',t=>{
+ let side=0;
+ t.mock.method(Math,'random',()=>((side++%6)+.5)/6);
+ for(let start=0;start<6;start++){
+  side=start;
+  assert.deepEqual(roll(),faces.map((die,i)=>die[(start+i)%6]));
+ }
+});
 
 test('reroll untangles crossing paths without changing either game',()=>{
  const old=faces.map(([letter],i)=>({letter,x:(i%4)*60,y:Math.floor(i/4)*60}));
