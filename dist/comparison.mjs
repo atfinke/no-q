@@ -1,7 +1,6 @@
 import {cell} from './board.mjs';
 import {wordsOnBoard} from './rules.mjs';
-import {boardImage} from './history.mjs';
-import {timeLabel} from './share.mjs';
+import {boardImage,appendSolveTime} from './history.mjs';
 import {definitionFor,resultDefinition} from './definitions.mjs';
 
 const unique=words=>[...new Set(words)];
@@ -36,11 +35,6 @@ function el(tag,style,text){
  node.className=style;
  if(text!=null)node.textContent=text;
  return node;
-}
-export function timer(player){
- const time=el('time','game-time',timeLabel(player.elapsedMs));
- time.prepend(document.querySelector('#clock-toggle svg').cloneNode(true));
- return time;
 }
 function tileView(player,frame){
  const btn=el('button','compare-board');
@@ -122,7 +116,7 @@ export function comparison(solutions,clockOn,expand,alternate=false,list=el('div
     mark.append(el('span','sr-only','New'));
     caption.append(mark);
    }
-   if(clockOn&&player.elapsedMs!=null)caption.append(timer(player));
+   appendSolveTime(caption,player,clockOn);
    section.append(caption,tileView(player,grid));
    list.insertBefore(section,list.children[index]??null);
   }

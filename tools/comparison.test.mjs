@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {comparisonGrid,participants,highlightIndices} from '../dist/comparison.mjs';
 import {tileLayout} from '../dist/share.mjs';
+import {solveLabel} from '../dist/history.mjs';
+
+test('only shared times have labels, including a valid zero',()=>{
+ for(const visible of [true,false]){
+  assert.equal(solveLabel({mode:'physical',elapsedMs:null},visible),'');
+  assert.equal(solveLabel({elapsedMs:null},visible),'');
+  assert.equal(solveLabel({elapsedMs:68000,timeHidden:true},visible),'');
+  assert.equal(solveLabel({elapsedMs:68000},visible),visible?'01:08':'');
+ }
+ assert.equal(solveLabel({elapsedMs:0},true),'00:00');
+});
 
 function read(...rows){
  return rows.flatMap((row,y)=>[...row].flatMap((letter,x)=>letter==='.'?[]:[{x:x*60,y:y*60,letter}]));

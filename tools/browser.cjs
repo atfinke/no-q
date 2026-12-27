@@ -1,0 +1,78 @@
+// Optional Chromium integration checks with throwaway data and mocked definitions.
+const {test,before,after}=require('node:test');
+const assert=require('node:assert/strict');
+const {fork}=require('node:child_process');
+const {once}=require('node:events');
+const {mkdirSync}=require('node:fs');
+const {chromium}=require('playwright');
+const board=[[6,2],[5,1],[1,2],[3,2],[7,2],[0,2],[5,3],[4,2],[5,0],[2,2],[5,2],[5,4]]
+ .map(([x,y],id)=>({id,letter:'LKNWLSTBSOAE'[id],x:x*60,y:y*60,z:id}));
+const keys=['a','b','c'].map(c=>c.repeat(32));
+let base,browser,server;
+before(async()=>{
+ mkdirSync('.qa',{recursive:true});
+ server=fork('tools/preview.mjs',[],{env:{...process.env,QLESS_HOST:'127.0.0.1',QLESS_DB:':memory:',PORT:'0'}});
+ const [port]=await once(server,'message');
+ base='http://127.0.0.1:'+port+'/';
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM});
+});
+after(async()=>{
+ server?.kill();
+ await browser?.close();
+});
+async function post(i,op,data={}){
+ const response=await fetch(base+'api/challenge',{method:'POST',
+  headers:{'X-Qless-Device':keys[i],'Content-Type':'application/json'},body:JSON.stringify({op,...data})});
+ assert(response.ok,op+' '+response.status);
+ return response.json();
+}
+
+test('independent profiles respect time preferences',{timeout:30000},async()=>{
+ const errors=[];
+ const ctx=async (i,width)=>{
+  const page=await browser.newPage({viewport:{width,height:800},isMobile:width<=400,hasTouch:width<=400,reducedMotion:'reduce'});
+  page.setDefaultTimeout(3500);
+  page.on('pageerror',e=>errors.push(e.message));
+  page.requestsSeen=[];
+  await page.addInitScript(key=>localStorage.setItem('qless-device',key),keys[i]);
+  await page.route('**/api.dictionaryapi.dev/**',async r=>{
+   const word=r.request().url().split('/').at(-1);
+   page.requestsSeen.push(word);
+   await new Promise(r=>setTimeout(r,400));
+   await r.fulfill({json:[{word,license:{name:'CC BY-SA 3.0'},sourceUrls:['https://en.wiktionary.org/wiki/'+word],meanings:[{partOfSpeech:'noun',definitions:[{definition:'A sample definition for '+word+'.'}]}]}]});
+  });
+  return page;
+ };
+ const [a,b,c]=await Promise.all([ctx(0,390),ctx(1,320),ctx(2,1060)]);
+ const {code}=await post(0,'create',{board,name:'Ari',mode:'physical'});
+ const url=base+'?challenge='+code;
+ await a.goto(base);await b.goto(url);
+ await b.waitForSelector('#challenge-play');
+ assert.equal(b.requestsSeen.length,0);
+ assert.equal(await b.locator('.challenge-host .game-time').count(),0);
+ await b.locator('.challenge-name input').fill('Bea');await b.click('#challenge-play');await b.waitForSelector('[data-die]');
+ await b.evaluate(({board,code})=>localStorage.setItem('qless-tabletop-v5-challenge-'+code,JSON.stringify({dice:board})),{code,board});
+ await b.reload();await b.waitForSelector('#result-challenge');
+ await b.click('#result-challenge');await b.waitForSelector('.player-board');
+ const times=page=>page.locator('.player-caption').evaluateAll(rows=>rows.map(r=>r.querySelector('.game-time')?.textContent??''));
+ assert.match((await times(b))[0],/\d\d:\d\d/);
+ assert.equal((await times(b))[1],'');
+ await b.screenshot({path:'.qa/compare-phone.png'});
+ await c.goto(url);await c.waitForSelector('#challenge-play');
+ await c.locator('.challenge-name input').fill('Cam');
+ await c.uncheck('#challenge-dialog .time-option input');await c.click('#challenge-play');
+ await c.waitForSelector('[data-die]');
+ await post(2,'submit',{code,board});
+ await c.reload();await c.waitForSelector('.player-board');
+ assert.equal((await times(c))[0],'');
+ await c.screenshot({path:'.qa/compare-desktop.png'});
+ await a.click('#clock-toggle');await a.goto(url);await a.waitForSelector('.player-board');
+ assert.deepEqual(await times(a),['','','']);
+ await b.goto(base);await b.click('#history-open');await b.click('#history-games');await b.waitForSelector('#history-status:not(:empty)');
+ await b.click('#history-challenges');await b.waitForSelector('.recent-row');
+ assert.match(await b.innerText('.recent-row'),/You ·\s+\d\d:\d\d/);
+ await b.screenshot({path:'.qa/recent-phone.png'});
+ assert.deepEqual(errors,[]);
+ await Promise.all([a.close(),b.close(),c.close()]);
+
+});

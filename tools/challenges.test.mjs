@@ -120,7 +120,7 @@ test('private invitation list distinguishes opening a link from previewing or st
  assert.deepEqual(solutions.map(s=>[s.name,s.mine,s.elapsedMs]),[['Alex',false,null],['Alex',true,null]]);
  assert.deepEqual(await call(guest,open),{...info,startedAt,solved:true,count:2});
  assert.deepEqual(await call(host,list),{challenges:[{...hostRow,count:2,unseen:1}],more:false});
- assert.deepEqual(await call(guest,list),{challenges:[{...invited,status:'compare',count:2,unseen:1}],more:false});
+ assert.deepEqual(await call(guest,list),{challenges:[{...invited,status:'compare',count:2,unseen:1,myResult:{elapsedMs:null,timeHidden:true}}],more:false});
  assert.deepEqual(await call(later,{...list,code,owner:true,device:host}),empty);
 });
 
@@ -265,6 +265,7 @@ test('a delayed or retried challenge keeps the first move time inside the server
  for(const finishedAt of [begun-1,'1',null,1.4])await call(guest,{...submit,finishedAt},400);
  const first=await call(guest,{...submit,finishedAt:begun+45000});
  assert.equal(first.solutions[1].elapsedMs,45000);
+ assert.deepEqual((await call(guest,{op:'list'})).challenges[0].myResult,{elapsedMs:45000});
  assert.equal((await call(guest,{...submit,finishedAt:Date.now()})).solutions[1].elapsedMs,45000);
  assert.equal((await call(host,{op:'compare',code})).solutions[1].elapsedMs,45000);
  const {startedAt}=await call(later,start);

@@ -1,4 +1,5 @@
 /* Keep the same toolbar and history surface for digital and physical games. */
+#challenge-recent .game-meta .game-time{grid-column:1;grid-row:auto;font-size:.82rem}
 #history-add{color:var(--mint);margin-left:auto}
 #history-add:not([hidden])+#history-done{margin-left:0}
 .history-switch button{padding-inline:4px;min-width:0}

@@ -1,8 +1,7 @@
 import {fitPanel,dismissPanel} from './panel.mjs';
-import {timeLabel} from './share.mjs';
 import {arrangementKey} from './rules.mjs';
-import {comparison,boardDetails,timer} from './comparison.mjs';
-import {dayHeading} from './history.mjs';
+import {comparison,boardDetails} from './comparison.mjs';
+import {dayHeading,appendSolveTime} from './history.mjs';
 
 const $=id=>document.getElementById(id);
 const icon=id=>$(id).querySelector('svg').cloneNode(true);
@@ -63,8 +62,8 @@ export function createChallenges(headers,storage,clockVisible){
    back.hidden=!returnTo;back.onclick=returnTo||null;
    setCount(options.count);
    $('challenge-done').hidden=!!returnTo;
-   dialog.querySelector('.panel-head time')?.remove();
-   if(options.time!=null&&clockVisible())$('challenge-done').before(timer({elapsedMs:options.time}));
+   dialog.querySelector('.panel-head .game-time')?.remove();
+   if(options.player)appendSolveTime(dialog.querySelector('.panel-head'),options.player,clockVisible(),{before:$('challenge-done')});
    dialog.dataset.view=options.view||(options.loading?'loading':'');
    $('challenge-title').textContent=title;
    $('challenge-title').classList.toggle('long-name',options.view==='detail'&&title.length>16);
@@ -154,7 +153,9 @@ export function createChallenges(headers,storage,clockVisible){
    try{
     if(!code){
      const elapsedMs=choice.showTime?solution.elapsedMs:null;
-     const result=await request({op:'create',name:choice.name,board:solution.board,elapsedMs,...(physical?{mode:'physical'}:{})});
+     const timeHidden=!choice.showTime&&solution.elapsedMs!=null;
+     const result=await request({op:'create',name:choice.name,board:solution.board,elapsedMs,timeHidden,
+      ...(physical?{mode:'physical'}:{})});
      code=result.code;
      remember(cacheKey,code);
      if($('history-dialog').open)recent($('challenge-recent'));
@@ -371,7 +372,7 @@ export function createChallenges(headers,storage,clockVisible){
  function render(code,solutions,alternate,scroll,previous){
   function expand(player,index){
    const position=dialog.scrollTop;
-   show(player.label,[boardDetails(player,change=>fitPanel(dialog,change))],{view:'detail',time:player.elapsedMs,back:()=>{
+   show(player.label,[boardDetails(player,change=>fitPanel(dialog,change))],{view:'detail',player,back:()=>{
     render(code,solutions,alternate,position,content);
     body.querySelectorAll('.compare-board')[index]?.focus({preventScroll:true});
    }});
@@ -443,8 +444,7 @@ export function createChallenges(headers,storage,clockVisible){
    if(preview.startedAt!=null)return await start();
    const header=node('div',null,'challenge-host');
    header.append(node('strong',preview.name),node('span',dayHeading(preview.createdAt)));
-   if(preview.mode==='physical')header.append(node('span','Untimed'));
-   if(preview.elapsedMs!=null&&clockVisible())header.append(node('time',timeLabel(preview.elapsedMs)));
+   appendSolveTime(header,preview,clockVisible());
    current=show('Q-Less Challenge',[header,node('p','Solve to see everyone’s boards.'),
     options,action],{view:'landing'});
   }catch{if(current===run)failed(()=>land(code,play))}
@@ -464,11 +464,11 @@ export function createChallenges(headers,storage,clockVisible){
   row.dataset.code=code;row.entry=entry;
   const meta=node('span',null,'game-meta'),label=node('strong',owner?'Your challenge':name);
   const clock=new Date(createdAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
-  const info=[clock];
-  if(entry.mode==='physical')info.push('Physical · Untimed');
+  const info=['Created '+clock];
   if(count>1)info.push(count+' boards');
   if(unseen)label.append(node('span',unseen+' new','new-boards'));
   meta.append(label,node('span',info.join(' · ')));
+  appendSolveTime(meta,entry.myResult??entry,clockVisible(),{own:!!entry.myResult});
   const text={play:'Play',resume:'Resume',compare:count===1?'View':'Compare'}[status];
   const action=node('span',text,'recent-action');
   action.append(icon('history-back'));

@@ -109,7 +109,20 @@ function playedAt(ms){
  const day=date.getFullYear()===new Date().getFullYear()?shortDate.format(date):date.toLocaleDateString();
  return day+', '+clockLabel.format(date).replace(/\s/g,'\u00a0');
 }
-const modeLabel=game=>game.mode==='physical'?'Physical · Untimed':game.mode==='together'?'Together':'Solo';
+const modeLabel=game=>({physical:'Real Dice',together:'Together',challenge:'Challenge',solo:'Solo'})[game.mode];
+
+export function solveLabel({mode,elapsedMs,timeHidden},clockOn){
+ return clockOn&&!timeHidden&&mode!=='physical'?duration(elapsedMs):'';
+}
+export function appendSolveTime(parent,solution,clockOn,{before=null,own=false}={}){
+ const label=solveLabel(solution,clockOn);
+ if(!label)return;
+ const time=node('span','game-time',label);
+ time.prepend(document.querySelector('#clock-toggle svg').cloneNode(true));
+ if(own)time.prepend('You · ');
+ time.setAttribute('aria-label',(own?'Your solve time ':'Solve time ')+label);
+ parent.insertBefore(time,before);
+}
 
 export function dayHeading(at){
  const day=new Date(at),now=new Date(),yesterday=new Date(now);
@@ -151,13 +164,6 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
   });
  };
  const glyph=id=>get(id).querySelector('svg').cloneNode(true);
- function addTime(el,ms){
-  if(!clockVisible()||ms==null)return;
-  const time=node('span','game-time',duration(ms));
-  time.prepend(glyph('clock-toggle'));
-  time.setAttribute('aria-label','Solve time '+duration(ms));
-  el.append(time);
- }
  function view(game,index,moveFocus){
   fitPanel(dialog,()=>renderGame(game,index,moveFocus));
  }
@@ -172,7 +178,7 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
    node('p','',modeLabel(solution)+' · '+playedAt(solution.solvedAt)));
   if(solution.participants.length)text.append(node('p','',solution.participants.join(', ')));
   caption.append(text);
-  addTime(caption,solution.elapsedMs);
+  appendSolveTime(caption,solution,clockVisible());
   const controls=node('div','game-controls');
   const share=node('button','panel-action main-action','Share Image');
   share.prepend(glyph('share-open'));
@@ -217,7 +223,7 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
    node('span','game-when',modeLabel(game)+' · '+clockLabel.format(when)));
   if(n>1)meta.append(node('span','game-count',n+' solutions'));
   btn.append(thumb,meta);
-  addTime(btn,game.elapsedMs);
+  appendSolveTime(btn,first,clockVisible());
   btn.onclick=()=>{
    selected=btn;scroll=dialog.scrollTop;
    view(game,0);

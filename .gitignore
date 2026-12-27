@@ -6,3 +6,5 @@ dist/server/
 *.sqlite
 *.sqlite-*
 wordlist.local.txt
+
+.qa/

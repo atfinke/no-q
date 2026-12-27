@@ -63,6 +63,10 @@ async function deviceId(req){
 function physicalSource(mode){
  return mode==='physical'?{mode:'physical'}:{};
 }
+function sharedTime(detail,hidden=detail.timeHidden){
+ if(detail.mode==='physical')return {mode:'physical',elapsedMs:null};
+ return hidden?{elapsedMs:null,timeHidden:true}:{elapsedMs:detail.elapsedMs??null};
+}
 function solution(board,solvedAt,elapsedMs,mode){
  const left=Math.min(...board.map(d=>d.x)),top=Math.min(...board.map(d=>d.y));
  return {
@@ -161,7 +165,8 @@ async function listChallenges(db,device,offset){
     json_extract(c.detail,'$.solvedAt') AS createdAt,
     json_extract(c.detail,'$.elapsedMs') AS elapsedMs,
     json_extract(c.detail,'$.mode') AS mode,
-    a.started_at,a.detail IS NOT NULL AS solved,
+    json_extract(c.detail,'$.timeHidden') AS timeHidden,
+    a.started_at,a.detail IS NOT NULL AS solved,a.show_time,json_extract(a.detail,'$.elapsedMs') AS my_time,
     (SELECT COUNT(*) FROM qchallenge_reads r WHERE r.device=? AND r.code=c.code) AS receipts
    FROM visible JOIN qchallenges c ON c.code=visible.code
    LEFT JOIN qattempts a ON a.code=c.code AND a.device=?
@@ -178,11 +183,12 @@ async function listChallenges(db,device,offset){
   FROM page ORDER BY createdAt DESC,seq DESC
  `).bind(device,device,device,device,device,device,pageSize+1,offset,offset+pageSize).all();
  const challenges=results.slice(0,pageSize).map(row=>{
-  const {code,name,createdAt,elapsedMs,total:count}=row;
+  const {code,name,createdAt,total:count}=row;
   const status=count!==null?'compare':row.started_at===null?'play':'resume';
   // The viewer's own board is never stored as a read receipt.
   const unseen=count===null?0:count-1-row.receipts;
-  return {code,name,createdAt,elapsedMs,owner:!!row.owner,status,count,unseen,...physicalSource(row.mode)};
+  const mine=row.solved?{myResult:sharedTime({elapsedMs:row.my_time},!row.show_time)}:{};
+  return {code,name,createdAt,...sharedTime(row),owner:!!row.owner,status,count,unseen,...mine};
  });
  const more=results.length>pageSize;
  // Only expose whether another page has a new board, never a non-solver's results.
@@ -204,8 +210,10 @@ export async function challengeApi(req,db,isSolved=()=>false){
   if(a.mode==='physical'&&elapsedMs!==null)return error('Physical games are untimed.',400);
   if(!board||!isSolved(board))return error('A valid solution is required.',400);
   if(elapsedMs!==null&&(!Number.isSafeInteger(elapsedMs)||elapsedMs<0||elapsedMs>now))return error('Invalid solve time.',400);
+  const detail=solution(board,now,elapsedMs,a.mode);
+  if(a.timeHidden===true&&elapsedMs==null&&!detail.mode)detail.timeHidden=true;
   await query('INSERT INTO qchallenges (code,owner,name,detail) VALUES (?,?,?,?)',
-   code,device,name,JSON.stringify(solution(board,now,elapsedMs,a.mode))).run();
+   code,device,name,JSON.stringify(detail)).run();
   return json({code});
  }
  const {code,op}=a;
@@ -226,7 +234,7 @@ export async function challengeApi(req,db,isSolved=()=>false){
  const attempt=await query('SELECT board_id,started_at,show_time,detail IS NOT NULL AS solved FROM qattempts WHERE code=? AND device=?',code,device).first();
  const startedAt=attempt?.started_at??null,solved=owner||!!attempt?.solved;
  if(op==='preview'||op==='open'){
-  const preview={name:host.name,elapsedMs:original.elapsedMs,startedAt,solved,...physicalSource(original.mode)};
+  const preview={name:host.name,...sharedTime(original),startedAt,solved};
   if(op==='preview')return json(preview);
   if(!owner&&!attempt)await query('INSERT OR IGNORE INTO qchallenge_views (device,code) VALUES (?,?)',device,code).run();
   const count=solved?(await query('SELECT 1+COUNT(*) AS n FROM qattempts WHERE code=? AND detail IS NOT NULL',code).first()).n:null;
@@ -272,15 +280,16 @@ export async function challengeApi(req,db,isSolved=()=>false){
  const skip=op==='compare'?offset:0;
  const take=skip?50:49;
  const {results}=await query(`
-  SELECT a.board_id,a.device,a.name,a.detail,r.board_id IS NOT NULL AS seen
+  SELECT a.board_id,a.device,a.name,a.detail,a.show_time,r.board_id IS NOT NULL AS seen
   FROM qattempts a LEFT JOIN qchallenge_reads r
    ON r.device=? AND r.code=a.code AND r.board_id=a.board_id
   WHERE a.code=? AND a.detail IS NOT NULL
   ORDER BY (a.device=?) DESC,json_extract(a.detail,'$.solvedAt'),a.rowid LIMIT ? OFFSET ?
  `,device,code,device,take+1,Math.max(0,skip-1)).all();
  const show=(row,mine)=>{
-  const {board,words,elapsedMs,mode}=JSON.parse(row.detail);
-  return {name:row.name,board,words,elapsedMs,mine,boardId:row.board_id,seen:mine||!!row.seen,...physicalSource(mode)};
+  const detail=JSON.parse(row.detail),{board,words}=detail;
+  const timing=sharedTime(detail,row.show_time===0||detail.timeHidden);
+  return {name:row.name,board,words,...timing,mine,boardId:row.board_id,seen:mine||!!row.seen};
  };
  const solutions=results.slice(0,take).map(row=>show(row,row.device===device));
  if(!skip)solutions.unshift(show({...host,board_id:'host'},owner));

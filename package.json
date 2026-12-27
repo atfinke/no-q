@@ -4,7 +4,11 @@
   "scripts": {
     "dev": "npm run build && node tools/preview.mjs",
     "test": "node tools/build.mjs && node --test tools/*.test.mjs",
+    "test:browser": "node tools/build.mjs && node --test tools/browser.cjs",
     "build": "node tools/build.mjs"
   },
-  "name": "qless"
+  "name": "qless",
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
 }

@@ -23,6 +23,8 @@ QLESS_WORDLIST=/path/to/wordlist.txt npm run dev
 
 The live site's bundled dictionary and deployment credentials/configuration are not included here. The public repository is a source snapshot, not the live deployment pipeline.
 
+For browser checks, run `npm ci`, `npx playwright install chromium` and `npm run test:browser`. An existing Chromium binary can be selected with `CHROMIUM=/path/to/chromium`. The suite uses a disposable local database, blocks real definition requests and saves screenshots under `.qa/`. The normal test and local game commands still need only Node 24.
+
 ## Checking, saving and sharing
 
 - Word Check flags every two-letter sequence with its direction, even when both letters belong to longer words on the other axis.
@@ -38,6 +40,8 @@ The live site's bundled dictionary and deployment credentials/configuration are 
 ## Records and physical boards
 
 **Game History → Records** counts each roll once and each distinct layout once per roll. Longest word and fewest words include untimed physical games. Two-word games count once per roll, even with several qualifying layouts. Both directions count at crossings, including repeated words. Only the first timed Solo solve on a roll can set a speed record. Hiding the timer also hides speed records. Together totals appear separately and challenge times stay in Challenges.
+
+**Real Dice** identifies an imported board in Games. Only shared durations appear, and only with the clock on. A digital guest can share a solve time for a challenge from a physical board.
 
 Tap a record to see the board and share its image or issue a challenge. Ties open in chronological order. The first Solo game sets a baseline. The solved panel shows one highlight, prioritizing a two-word solve, then longest word, fewest words and fastest solve. All qualifying records count.
 

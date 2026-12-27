@@ -204,10 +204,10 @@ h1{display:flex;align-items:center;gap:4px;margin:0;font-size:1.35rem;font-weigh
 #challenge-body .invite-options{gap:5px}
 .time-option{display:flex;align-items:center;gap:9px;min-height:46px;font-size:.95rem;font-weight:620;cursor:pointer}
 .time-option input{flex:none}
-.challenge-host{display:flex;align-items:center;gap:9px;font-size:.92rem}
+.challenge-host{display:flex;align-items:center;gap:9px;font-size:.92rem;flex-wrap:wrap}
 .challenge-host strong{font-size:1.1rem;overflow-wrap:anywhere}
 .challenge-host span{color:var(--muted);font-size:.85rem}
-.challenge-host time,.player-caption .game-time{margin-left:auto;color:var(--mint);font-weight:690;font-size:1rem;font-variant-numeric:tabular-nums}
+.challenge-host .game-time,.player-caption .game-time{margin-left:auto;color:var(--mint);font-weight:690;font-size:1rem;font-variant-numeric:tabular-nums}
 .challenge-actions{display:flex;flex-wrap:wrap;gap:10px}
 .challenge-actions button{flex:1;padding-inline:8px;white-space:normal}
 .challenge-actions button:disabled{opacity:.86}
@@ -308,7 +308,7 @@ h1{display:flex;align-items:center;gap:4px;margin:0;font-size:1.35rem;font-weigh
  .history-switch button:first-child{flex:.7}
 }
 #challenge-recent .recent-row .game-meta strong{overflow-wrap:anywhere}
-.challenge-host span,.challenge-host time{flex:none}
+.challenge-host span{flex:none}
 #review[data-review-state=solved] h2{min-width:0}
 #review-list p{hyphens:manual}
 #history-detail .game-controls button{white-space:normal}
