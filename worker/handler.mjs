@@ -40,7 +40,7 @@ export async function handle(req,env,rooms,asset){
   if(path!=='/'&&path!=='/index.html')return asset(req);
   const privatePage=path!=='/'||!!url.search;
   const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':privatePage?'private, no-store':'no-cache',
-   'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
+   'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer'};
   if(privatePage)headers['X-Robots-Tag']='noindex, nofollow';
   if(req.method==='HEAD')return new Response(null,{headers});
   const tags=await metadata(url,privatePage,env.DB,home,rooms);

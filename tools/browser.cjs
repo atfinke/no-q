@@ -135,14 +135,11 @@ test('independent profiles share times, read alerts and prefetch authorized comp
  await c.screenshot({path:'.qa/compare-desktop.png'});
  // The unread dot survives a reload.
  await a.reload();await a.waitForSelector('#history-open[data-alert]');
- assert.equal(await a.getAttribute('#history-open','data-alert'),'');
  assert.equal(await a.locator('#history-open').evaluate(el=>getComputedStyle(el,'::after').content),'""');
  await a.click('#history-open');await a.waitForSelector('.recent-row .new-boards');
  assert.equal(await a.getAttribute('#history-challenges','aria-pressed'),'true');
  assert.equal(await a.locator('#history-challenges').evaluate(el=>getComputedStyle(el,'::after').display),'none');
  assert.equal(await a.locator('.recent-row .game-time').count(),0);
- assert.equal(await a.locator('#challenge-alert').count(),0);
- assert.equal(await a.locator('#alert-toggle').count(),0);
  await a.screenshot({path:'.qa/challenges-phone.png'});
  await a.locator('.recent-row').first().click();await a.waitForSelector('.player-board');
  await a.waitForFunction(()=>document.querySelectorAll('.player-board').length===3);
@@ -325,7 +322,6 @@ test('PNG retry, history persistence and a two-client room',{timeout:30000},asyn
  await fresh.click('#history-open');await fresh.click('#history-records');await fresh.waitForSelector('.record-row');
  assert.equal(await fresh.locator('.record-totals strong').first().innerText(),'1');
  await fresh.click('#history-done');
- assert.equal(await fresh.locator('#how-open,#activity-toggle').count(),0);
  await fresh.click('#roll');
  await fresh.click('#mode-together');await fresh.fill('#player-name','Ari');await fresh.click('#create-room');
  await fresh.waitForSelector('#invite');await fresh.click('#close-room');

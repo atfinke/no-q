@@ -3,6 +3,10 @@ import {cell,LIMIT} from './board.mjs';
 // Face sets transcribed by owners of the physical game.
 export const faces=['MMLLBY','VFGKPP','HHNNRR','DFRLLW','RRDLGG','XKBSZN','WHHTTP','CCBTJD','CCMTTS','OIINNY','AEIOUU','AAEEOO'];
 
+export function roll(){
+ return faces.map(f=>f[Math.floor(Math.random()*f.length)]);
+}
+
 // Die IDs, not serialized array order, identify a challenge roll. Keep the
 // original geometry, including off-center layouts from a wider viewport.
 export function restoreChallengeDice(saved,letters){
