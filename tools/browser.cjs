@@ -148,3 +148,26 @@ test('independent profiles share times, read alerts and prefetch authorized comp
  await Promise.all([a.close(),b.close(),c.close()]);
 
 });
+
+test('mixed Word Check puts errors before definitions and fits small viewports',async()=>{
+ const cells=[[2,4],[1,0],[0,1],[1,1],[3,4],[0,0],[3,0],[0,4],[6,6],[1,4],[2,0],[4,0]];
+ const dice=board.map((die,i)=>({...die,x:cells[i][0]*60,y:cells[i][1]*60}));
+ const p=await browser.newPage({reducedMotion:'reduce',hasTouch:true});
+ await p.addInitScript(dice=>localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice})),dice);
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.fulfill({json:[{
+  word:'skate',license:{name:'CC BY-SA 3.0'},sourceUrls:['https://en.wiktionary.org/wiki/skate'],
+  meanings:[{partOfSpeech:'verb',definitions:[{definition:'To glide over ice on skates.'}]}]
+ }]}));
+ await p.goto(base);
+ await p.click('#check');
+ await p.waitForSelector('#review-list p',{timeout:4000});
+ assert.equal(await p.locator('#review-list').getByText('Too short').count(),1);
+ assert.doesNotMatch(await p.innerText('#review-list'),/3 letters/);
+ assert.deepEqual(await p.locator('#review-list strong').allTextContents(),['Sn','Kw','Nw','Boll','Skate']);
+ for(const width of [320,390,1050]){
+  await p.setViewportSize({width,height:width===320?560:770});
+  assert(await p.locator('#review').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await p.screenshot({path:'.qa/word-'+width+'.png'});
+ }
+ await p.close();
+});

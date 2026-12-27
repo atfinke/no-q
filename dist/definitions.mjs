@@ -1,6 +1,17 @@
 // Word Check is authoritative locally. This lookup only supplies optional text.
 const cache=new Map();
 
+// Keep the first occurrence's reading order within each verdict. Duplicate
+// spellings share one definition but retain their individual directions.
+export function reviewGroups(runs,valid){
+ const groups=new Map();
+ for(const {word,label} of runs){
+  if(!groups.has(word))groups.set(word,{word,labels:[],valid:valid.has(word)});
+  groups.get(word).labels.push(label);
+ }
+ return [...groups.values()].sort((a,b)=>Number(a.valid)-Number(b.valid));
+}
+
 // Comparison words are already validated. Keep speculative work small even
 // on a long thread. A selected word skips the queue via definitionFor and
 // shares any in-flight lookup. Dropping a view cancels only queued work.

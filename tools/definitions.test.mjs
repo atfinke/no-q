@@ -126,3 +126,14 @@ test('revealed boards prefetch in display order, deduplicate and bound backgroun
  assert.equal(peak,3);
  assert.equal(requests.length,41);
 });
+
+test('Word Check keeps invalid words first and one definition for repeated runs',async()=>{
+ const {reviewGroups}=await import('../dist/definitions.mjs');
+ const runs=['SKATE','BOLL','SKATE','BLOP'].map((word,i)=>({word,label:i===2?'Down':'Across'}));
+ assert.deepEqual(reviewGroups(runs,new Set(['SKATE'])),[
+  {word:'BOLL',labels:['Across'],valid:false},
+  {word:'BLOP',labels:['Across'],valid:false},
+  {word:'SKATE',labels:['Across','Down'],valid:true}
+ ]);
+ assert.equal(runs[0].word,'SKATE');
+});
