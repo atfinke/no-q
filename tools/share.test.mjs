@@ -95,16 +95,16 @@ test('public homepage cannot include the current room, credentials or a local ho
  assert.equal(publicHome('https://play.game.org/?room=secret#seat'),'https://play.game.org/');
 });
 
-test('file sharing prefers the public link and never sends a link without the image',()=>{
- const file=new File(['image'],'qless.png',{type:'image/png'}),url=publicHome();
+test('file sharing sends only the image even when mixed sharing reports support',()=>{
+ const file=new File(['image'],'qless.png',{type:'image/png'});
  const share=()=>assert.fail('capability checks cannot open the share sheet');
- assert.equal(shareData(file,url,{}),null);
- assert.equal(shareData(file,url,{share,canShare:()=>false}),null);
+ assert.equal(shareData(file,{}),null);
+ assert.equal(shareData(file,{share,canShare:()=>false}),null);
  // Older implementations can ignore the files member and approve just the link.
- assert.equal(shareData(file,url,{share,canShare:data=>!!data.url}),null);
- assert.equal(shareData(file,url,{share:true,canShare:()=>true}),null);
- assert.deepEqual(shareData(file,url,{share,canShare:d=>!d.url}),{files:[file]});
- assert.deepEqual(shareData(file,url,{share,canShare:()=>true}),{files:[file],url});
+ assert.equal(shareData(file,{share,canShare:data=>!!data.url}),null);
+ assert.equal(shareData(file,{share:true,canShare:()=>true}),null);
+ assert.deepEqual(shareData(file,{share,canShare:d=>!d.url}),{files:[file]});
+ assert.deepEqual(shareData(file,{share,canShare:()=>true}),{files:[file]});
 });
 
 test('a failed capability probe leaves a file-only share or a normal image download',()=>{
@@ -116,7 +116,7 @@ test('a failed capability probe leaves a file-only share or a normal image downl
    return true;
   }
  };
- assert.deepEqual(shareData(file,publicHome(),platform),{files:[file]});
+ assert.deepEqual(shareData(file,platform),{files:[file]});
  platform.canShare=()=>{throw new TypeError('No share targets')};
- assert.equal(shareData(file,publicHome(),platform),null);
+ assert.equal(shareData(file,platform),null);
 });

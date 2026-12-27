@@ -120,13 +120,12 @@ function renderImage(board,time,url){
  return canvas;
 }
 
-// Test the file alone first. A URL-only implementation may ignore files.
-export function shareData(file,url,platform){
+// Safari can report mixed file + URL support but send a malformed local
+// path to Messages. The public hostname is already printed on the PNG.
+export function shareData(file,platform){
  if(typeof platform.share!=='function'||typeof platform.canShare!=='function')return null;
- const image={files:[file]},linked={...image,url};
- try{if(!platform.canShare(image))return null}catch{return null}
- try{if(platform.canShare(linked))return linked}catch{/* Files only. */}
- return image;
+ const image={files:[file]};
+ try{return platform.canShare(image)?image:null}catch{return null}
 }
 
 // Freeze the visual ingredients before another tile moves or a room sync arrives.
@@ -149,7 +148,7 @@ async function preparePreview(tiles,label,url,words,filename){
   let data=null;
   try{
    const file=new File([blob],filename,{type:'image/png'});
-   data=shareData(file,url,navigator);
+   data=shareData(file,navigator);
   }catch{/* A download still works without native file support. */}
   return {image,data};
  }catch{
@@ -222,11 +221,7 @@ export async function openShare(solution){
   try{await navigator.share(data)}
   catch(err){
    if(err?.name==='AbortError')return;
-   if(data.url){
-    // A new tap provides a fresh user gesture for the files-only retry.
-    data={files:data.files};
-    status.textContent='Tap Share to send the image without a link.';
-   }else status.textContent='Couldn’t share. Try Save Image.';
+   status.textContent='Couldn’t share. Try Save Image.'
   }finally{send.disabled=toggle.disabled=false}
  };
  dialog.querySelector('label').hidden=!previews[0]||!previews[1];

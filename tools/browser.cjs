@@ -245,17 +245,33 @@ test('panel exits reverse once, restore input and respect reduced motion',async(
  await p.close();
 });
 
-test('reduced motion keeps the solved view and room controls usable',{timeout:30000},async()=>{
+test('PNG retry, history persistence and a two-client room',{timeout:30000},async()=>{
  const ctx=await browser.newContext({viewport:{width:390,height:790},reducedMotion:'reduce',hasTouch:true,isMobile:true});
  await ctx.route('**/api.dictionaryapi.dev/**',r=>r.abort());
  const p=await ctx.newPage();
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ p.setDefaultTimeout(5000);
  await p.addInitScript(board=>{
   localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice:board}));
+  window.shares=[];
+  navigator.canShare=()=>true;
+  navigator.share=async data=>{
+   const file=data.files[0];
+   window.shares.push([Object.keys(data),file.name,file.type,file.size]);
+   if(window.shares.length===1)throw new DOMException('cancel','AbortError');
+  };
  },board);
  await p.goto(base);await p.waitForSelector('#result-share');
  assert.equal(await p.locator('#table [data-die]:visible').count(),0);
  assert.equal(await p.locator('#parade').isVisible(),false);
+ await p.click('#result-share');
+ await p.waitForSelector('#share-send');
+ await p.click('#share-send');await p.click('#share-time');await p.click('#share-send');
+ const shares=await p.evaluate(()=>window.shares);
+ assert.equal(shares.length,2);
+ for(const [keys,name,type,size] of shares){
+  assert.deepEqual(keys,['files']);assert.equal(name,'qless.png');assert.equal(type,'image/png');assert(size>2000);
+ }
  await p.close();
  const fresh=await ctx.newPage();fresh.setDefaultTimeout(5000);await fresh.goto(base);
  await fresh.click('#history-open');await fresh.click('#history-records');await fresh.waitForSelector('.record-row');
