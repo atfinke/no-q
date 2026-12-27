@@ -22,6 +22,7 @@ test('the release workflow requires checks, serializes trusted main pushes and s
  assert.deepEqual(steps,[
   'npm test','npm run build:production',
   'node_modules/.bin/cf deploy --prebuilt --dry-run',
+  `node_modules/.bin/cf d1 get "$QLESS_DATABASE_ID" | jq -e '(.result // .).name == "no-q"'`,
   'node_modules/.bin/cf d1 migrations apply "$QLESS_DATABASE_ID" --dir drizzle',
   'node_modules/.bin/cf deploy --prebuilt'
  ]);
@@ -32,9 +33,11 @@ test('the release workflow requires checks, serializes trusted main pushes and s
  for(const name of ['npm','node','node_modules/.bin/cf']){
   writeFileSync(cwd+'/'+name,'#!/bin/sh\necho "$*" >> "$LOG"\n[ "$*" != "$FAIL" ]\n',{mode:0o700});
  }
- for(const [i,fail] of ['test','run build:production','deploy --prebuilt --dry-run','d1 migrations apply fake --dir drizzle','none'].entries()){
+ // A failed target check must prevent both the schema change and deployment.
+ writeFileSync(cwd+'/jq','#!/bin/sh\n[ "$FAIL" != "wrong database" ]\n',{mode:0o700});
+ for(const [i,fail] of ['test','run build:production','deploy --prebuilt --dry-run','wrong database','d1 migrations apply fake --dir drizzle','none'].entries()){
   const LOG=cwd+'/log'+i;
-  const result=spawnSync('/bin/bash',['-e','-c',steps.join('\n')],{cwd,env:{PATH:cwd,LOG,FAIL:fail,QLESS_DATABASE_ID:'fake'}});
+  const result=spawnSync('/bin/bash',['-euo','pipefail','-c',steps.join('\n')],{cwd,env:{PATH:cwd,LOG,FAIL:fail,QLESS_DATABASE_ID:'fake'}});
   assert.equal(result.status===0,fail==='none');
   const invocations=readFileSync(LOG,'utf8').trim().split('\n');
   assert.equal(invocations.length,i+1);

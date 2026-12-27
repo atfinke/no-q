@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import worker from '../dist/server/index.js';
+import worker from './node-handler.mjs';
 import {faces} from '../dist/dice.mjs';
 const html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');
 test('public rolls always draw one real face per die and expose no debug win',()=>{

@@ -1,10 +1,10 @@
 # No Q
 
-[Play the hosted game](https://qless.j3d1.chatgpt.site/)
+[Play No Q](https://noq.andrewfinke.com/)
 
 A web game with Solo, shared boards, challenge links and personal history.
 
-The [Cloudflare migration runbook](docs/cloudflare.md) and [rehearsal results](docs/cloudflare-results.md) cover the proposed move to `noq.andrewfinke.com`. The hosted game remains on its current origin until coordinated cutover. The new site starts with empty history, records and invitations.
+No Q runs on Cloudflare Workers with D1 and SQLite-backed Durable Objects. See the [release guide](docs/cloudflare.md) and [test results and shared Free budget](docs/cloudflare-results.md).
 
 ## Run locally
 
@@ -16,15 +16,17 @@ npm test
 npm run dev
 ```
 
-Open http://localhost:4173. The preview server saves games and rooms to `no-q.local.sqlite` in the repo root. Set `QLESS_DB` to another filename or `:memory:` for a disposable database. Tests use isolated databases.
+Open http://127.0.0.1:4173. The server listens on loopback by default. Set `QLESS_HOST` explicitly to test from another device on a trusted network. The preview server saves games and rooms to `no-q.local.sqlite` in the repo root. Set `QLESS_DB` to another filename or `:memory:` for a disposable database. Tests use isolated databases.
 
 The browser and server use the same [114,643-word American ESDB list](dictionary/README.md). Copyright 2000-2026 by Kevin Atkinson. The [permission and COCA notices](docs/ESDB-NOTICE.txt) ship with the list and are also served at `/wordlist-notice.txt`. The 32-word example is available for local fixtures via `QLESS_WORDLIST=examples/wordlist.txt npm run dev`. Production rejects local overrides.
 
 ### Production build
 
-From a clean checkout, run `npm ci --ignore-scripts` with Node 24. Set `QLESS_DATABASE_ID` to the UUID of the new, dedicated D1 database and run `npm run build:production`. This builds and verifies the Worker and Static Assets without provisioning resources or deploying. The [D1 setup and release instructions](docs/cloudflare.md#production-build-and-d1-setup) are for the coordinator. Use `npm run test:edge` before a database exists.
+Set `QLESS_DATABASE_ID` to the UUID of the existing `no-q` D1 database and run `npm run build:production`. This builds and verifies the Worker and Static Assets without deploying. Follow the [release guide](docs/cloudflare.md#production-build-and-d1-setup) for production. Local checks use disposable state and require no production configuration.
 
-For browser checks, run `npm ci`, `npx playwright install chromium` and `npm run test:browser`. An existing Chromium binary can be selected with `CHROMIUM=/path/to/chromium`. The suite uses a disposable local database, blocks real definition requests and saves screenshots under `.qa/`. Run `npm run test:edge` for the bundled Worker and `npm run test:realtime` for two browser contexts on local workerd.
+### Browser and Worker tests
+
+After installing dependencies, run `npx playwright install chromium` and `npm run test:browser`. An existing Chromium binary can be selected with `CHROMIUM=/path/to/chromium`. The suite uses a disposable local database, blocks real definition requests and saves screenshots under `.qa/`. Run `npm run test:edge` for the bundled Worker and `npm run test:realtime` for two browser contexts on local workerd.
 
 For the [frame-by-frame motion audit](docs/motion-audit.md), use Playwright's Chromium headless shell. `npm run test:motion` saves consecutive frames and checks for visual regressions. `npm run trace:motion` records a separate real-time performance trace.
 
@@ -38,8 +40,8 @@ For the [frame-by-frame motion audit](docs/motion-audit.md), use Playwright's Ch
 - A dot on **Game History** signals new results on challenges you created or completed. Opening History goes straight to Challenges with the latest result first. The dot clears after you view all new boards. The app checks on launch, returning to the foreground, reconnecting and periodic user activity.
 - Open **Game History** from the toolbar to browse solved games and step through distinct solutions without changing your board. The timer stops on the first solution. Later layouts have their own completion dates and no separate time.
 - Each browser uses a random key stored in local storage to access its history on this server. Clearing site data or switching browser profiles loses access. A display name cannot recover history. Together saves a copy for each connected participant at the time of the solve, including their display names. Leaving or expiring a room does not remove saved games.
-- Failed Solo saves queue locally when storage permits and retry on reconnect, reload or opening history. Games and Records include locally saved wins during retries. A warning appears if both browser storage and the server fail. Older current boards still load, but there is no backfill of previous games.
-- Use **Share Image** on a solved board or in history to preview a PNG. Include time follows the timer preference by default and can be changed per image. Share the PNG as a single file or use Save Image. Share a challenge link separately. Images are rendered locally and omit room links and player names. Set `QLESS_HOME` to the public HTTPS origin at build time to change the printed URL. The migration build defaults to the proposed No Q origin.
+- Failed Solo saves queue locally when storage permits and retry on reconnect, reload or opening history. Games and Records include locally saved wins during retries. A warning appears if both browser storage and the server fail.
+- Use **Share Image** on a solved board or in history to preview a PNG. Include time follows the timer preference by default and can be changed per image. Share the PNG as a single file or use Save Image. Share a challenge link separately. Images are rendered locally and omit room links and player names. Production images link to `https://noq.andrewfinke.com/`. A local build can set `QLESS_HOME` to a different HTTPS origin.
 
 Together links can show the sender’s display name in the preview while that player is in the room. A missing name, a player who left or an expired room gets a generic invitation. Names and seat tokens stay out of the URL.
 
@@ -77,6 +79,6 @@ Tap a record to see the board and share its image or issue a challenge. Ties ope
 - `worker/room.mjs` and `dist/room-link.mjs` manage room state and WebSockets.
 - `worker/api.mjs` serves history, records and challenges from D1.
 - `drizzle/0000_no_q.sql` initializes the empty history and challenge database. Room state stays in Durable Objects.
-- `npm run build` prepares the Node adapter. `npm run build:edge` bundles the Worker and its Static Assets for local checks.
+- `npm run build` generates the configuration, dictionary and public files for the Node preview and Worker. `npm run build:edge` bundles the Worker and its Static Assets for local checks.
 
 This is an independent browser implementation.

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {cell,LIMIT} from '../dist/board.mjs';
 import {assignDice,faces,restoreChallengeDice} from '../dist/dice.mjs';
 import {wordsOnBoard} from '../dist/rules.mjs';
-import worker from '../dist/server/index.js';
+import worker from './node-handler.mjs';
 import {testRooms} from './test-rooms.mjs';
 import {localDB} from './local-db.mjs';
 

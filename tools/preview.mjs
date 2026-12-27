@@ -2,8 +2,9 @@ import {localRooms} from './local-rooms.mjs';
 import {createServer} from 'node:http';
 import {Readable} from 'node:stream';
 import {localDB} from './local-db.mjs';
-import worker from '../dist/server/index.js';
-const DB=localDB(process.env.QLESS_DB || 'no-q.local.sqlite');
+import worker from './node-handler.mjs';
+const dbPath=process.env.QLESS_DB || 'no-q.local.sqlite';
+const DB=localDB(dbPath);
 const arg=process.argv.slice(2);
 // Let the OS assign each browser test its own port when PORT is "0".
 const port=Number((arg.includes('--port')&&arg[arg.indexOf('--port')+1])||process.env.PORT||4173);
@@ -20,5 +21,5 @@ const server=createServer(async(req,res)=>{
   if(reply.body)Readable.fromWeb(reply.body).pipe(res);else res.end();
  }catch(e){console.error(e);res.writeHead(500).end()}
 });
-const rooms=localRooms(server,DB,process.env.QLESS_DB||'no-q.local.sqlite');
-server.listen(port,process.env.QLESS_HOST||'0.0.0.0',function(){process.send?.(this.address().port)});
+const rooms=localRooms(server,DB,dbPath);
+server.listen(port,process.env.QLESS_HOST||'127.0.0.1',function(){process.send?.(this.address().port)});

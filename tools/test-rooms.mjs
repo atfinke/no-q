@@ -1,7 +1,7 @@
 // Use the real HTTP admissions, room state machine and WebSocket frames in
 // unit tests. Only the storage, alarm clock and socket transport are in memory.
 import assert from 'node:assert/strict';
-import worker from '../dist/server/index.js';
+import worker from './node-handler.mjs';
 import {RoomSession} from '../worker/room.mjs';
 
 export function testRooms(DB){

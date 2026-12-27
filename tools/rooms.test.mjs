@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {localDB} from './local-db.mjs';
-import worker from '../dist/server/index.js';
+import worker from './node-handler.mjs';
 import {testRooms} from './test-rooms.mjs';
 import {win,key,board} from './edge-runtime.cjs';
 

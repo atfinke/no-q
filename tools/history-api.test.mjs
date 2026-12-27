@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {localDB} from './local-db.mjs';
 import {arrangementKey} from '../dist/rules.mjs';
-import worker from '../dist/server/index.js';
+import worker from './node-handler.mjs';
 import {testRooms} from './test-rooms.mjs';
 
 const hostKey='a'.repeat(32),guestKey='b'.repeat(32),gameId='c'.repeat(32);
