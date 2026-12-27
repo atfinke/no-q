@@ -33,11 +33,24 @@ test('crawler metadata use the configured origin and never join a game',async()=
  const read=(path,method='GET')=>worker.fetch(new Request('https://example.test'+path,{method}),{
   DB:{prepare:()=>{queries++;throw Error('No data needed for preview images')}}
  });
- for(const path of ['/','/?room='+code,'/?challenge='+code,'/index.html']){
+ for(const [path,image] of [['/','home'],['/?room='+code,'together'],['/?challenge='+code,'challenge'],['/?challenge=bad','home'],['/index.html','home']]){
   const page=await read(path),html=await page.text();
   assert.equal(page.headers.has('X-Robots-Tag'),path!=='/');
   assert.equal(html.includes('application/ld+json'),path==='/');
   assert(!html.includes(code));
+  assert.match(html,/property="og:site_name" content="Q-Less"/);
+  const caption=html.match(/property="og:title" content="([^"]+)"/)[1];
+  assert(!caption.includes('Q-Less')&&caption.length<25);
+  const url=new URL(html.match(/property="og:image" content="([^"]+)"/)[1]);
+  assert.equal(url.protocol,'https:');
+  assert.equal(url.pathname,'/images/'+image+'.png');
+  assert(!url.search.includes(code));
+  const png=await read(url.pathname);
+  assert.equal(png.headers.get('content-type'),'image/png');
+  const bytes=Buffer.from(await png.arrayBuffer());
+  assert.equal(bytes.readUInt32BE(16),1200);
+  assert.equal(bytes.readUInt32BE(20),630);
+  assert(bytes.length<1000000);
   assert.equal((await (await read(path,'HEAD')).arrayBuffer()).byteLength,0);
  }
  assert.equal(queries,0);

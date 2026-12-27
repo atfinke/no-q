@@ -9,12 +9,17 @@ const home=new URL(process.env.QLESS_HOME||'https://qless.j3d1.chatgpt.site/');
 if(home.protocol!=='https:'||home.username||home.password||home.pathname!=='/'||home.search||home.hash)
  throw new Error('QLESS_HOME must be an HTTPS origin');
 assets['/index.html']=assets['/index.html'].replace('</head>',`<meta name="qless-home" content="${home.origin}"></head>`);
+const images={};
+for(const name of ['home','challenge','together']){
+ const path='/images/'+name+'.png';
+ images[path]=await readFile('dist'+path,'base64');
+}
 assets['/robots.txt']='User-agent: *\nDisallow: /api/\nSitemap: '+home.origin+'/sitemap.xml\n';
 assets['/sitemap.xml']='<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+home.href+'</loc></url></urlset>';
 assets['/wordlist.txt']=await readFile(process.env.QLESS_WORDLIST||'examples/wordlist.txt','utf8');
 const shared=['rules','board','dice'].map(name=>assets['/'+name+'.mjs']).join('\n');
 const source=(shared+'\n'+await readFile('worker/api.mjs','utf8')).replace(/^import .*\.mjs.*;\n/gm,'').replace(/^export /gm,'');
-const worker=source+'\nconst assets='+JSON.stringify(assets)
+const worker=source+'\nconst assets='+JSON.stringify(assets)+';\nconst images='+JSON.stringify(images)
  +';\nconst home='+JSON.stringify(home.origin)+';\n'+await readFile('worker/discovery.mjs','utf8')+`
 let dict;
 function isSolved(board){

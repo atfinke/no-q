@@ -144,7 +144,6 @@ export function createChallenges(headers,storage,clockVisible){
  function invite(solution){
   const physical=solution.mode==='physical';
   const key='qless-invite:'+(physical?'physical:':'')+solution.board.map(d=>d.letter).join('')+':'+arrangementKey(solution.board)+':'+solution.elapsedMs;
-  const note=node('p','Friends solve the same 12 letters to see your board.');
   const {options,values,save}=preferences('Include time',solution.elapsedMs!=null);
   const actions=node('div',null,'challenge-actions');
   const message=node('p','','challenge-message');
@@ -174,7 +173,7 @@ export function createChallenges(headers,storage,clockVisible){
   }
   options.oninput=update;
   update();
-  const current=show('Challenge Friends',[note,options,actions,message,results],{view:'invite'});
+  const current=show('Challenge Friends',[options,actions,message,results],{view:'invite'});
   async function send(useSheet){
    copy.disabled=native.disabled=options.inert=true;
    message.textContent='';
@@ -194,7 +193,7 @@ export function createChallenges(headers,storage,clockVisible){
     save(choice);
     const url=link(code);
     if(useSheet){
-     await navigator.share({title:'Q-Less Challenge',text:'What can you make with these 12 letters?',url});
+     await navigator.share({url});
     }else{
      await navigator.clipboard.writeText(url);
      copy.textContent='Link Copied';

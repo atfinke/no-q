@@ -316,6 +316,25 @@ test('durable completion alerts include only later accepted solves and clear per
  }
 });
 
+test('challenge link previews use the same static logo without looking up a roll',async t=>{
+ const {call,DB}=setup(t);
+ const read=path=>worker.fetch(new Request('https://example.test'+path),{});
+ for(const options of [{},{elapsedMs:68000,board:board.map(d=>({...d,x:d.y,y:d.x}))}]){
+  const {code}=await call(host,{...create,name:'NeverVisible',...options});
+  const html=await (await read('/?challenge='+code)).text();
+  assert(!html.includes(code)&&!html.includes('NeverVisible')&&!html.includes(letters));
+  const url=new URL(html.match(/property="og:image" content="([^"]+)"/)[1]);
+  assert.equal(url.pathname,'/images/challenge.png');
+  assert.match(html,/property="og:image:alt" content="Qless Challenge"/);
+  const response=await read(url.pathname+url.search);
+  assert.equal(response.headers.get('content-type'),'image/png');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),
+   readFileSync(new URL('../dist/images/challenge.png',import.meta.url)));
+ }
+ for(const table of ['qattempts','qchallenge_views','qchallenge_reads','qcompletions'])
+  assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM '+table).bind().first()).n,0);
+});
+
 test('upgrading a database from 0007 preserves room state and does not alert on existing solves',t=>{
  const db=new DatabaseSync(':memory:');
  t.after(()=>db.close());

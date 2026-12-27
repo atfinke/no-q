@@ -149,6 +149,26 @@ test('independent profiles share times, read alerts and prefetch authorized comp
 
 });
 
+test('sharing a challenge uses a bare URL with a logo and no preview toggle',async()=>{
+ const p=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce'});
+ p.setDefaultTimeout(5000);
+ await p.addInitScript(board=>{
+  localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice:board}));
+  navigator.share=async data=>window.shared=data;
+ },board);
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ await p.goto(base);
+ await p.click('#result-challenge');
+ assert.deepEqual(await p.locator('#challenge-dialog .time-option').allTextContents(),['Include time']);
+ await p.click('#challenge-send');
+ await p.waitForFunction(()=>window.shared?.url);
+ const shared=await p.evaluate(()=>window.shared);
+ assert.deepEqual(Object.keys(shared),['url']);
+ const html=await (await fetch(shared.url)).text();
+ assert.match(html,/property="og:image" content="https:\/\/[^"]+\/images\/challenge\.png/);
+ await p.close();
+});
+
 test('cold resume restores before first paint and keeps touch working',{timeout:40000},async()=>{
  const guest=keys[1];
  const {code}=await post(0,'create',{board});
