@@ -39,7 +39,7 @@ export function createChallenges(headers,storage,clockVisible){
  let run=0,landing=false,poll,returnTo,feed=0,stopTracking,preload;
  let attemptStart;
  const pending=new Map();
- const dismiss=()=>landing?dialog.close():dismissPanel(dialog);
+ const dismiss=()=>dismissPanel(dialog);
  $('challenge-done').onclick=dismiss;
  dialog.oncancel=e=>{e.preventDefault();if(returnTo)returnTo();else dismiss()};
  dialog.onclose=()=>{
@@ -440,7 +440,7 @@ export function createChallenges(headers,storage,clockVisible){
   landing=true;
   let current=++run;
   const slow=setTimeout(()=>{
-   if(current===run)show('Q-Less Challenge',[node('p','Opening challenge…')],{loading:true});
+   if(current===run)show('Opening challenge…',[],{loading:true,view:'opening'});
   },250);
   try{
    const preview=await request({op:'open',code});
@@ -464,7 +464,7 @@ export function createChallenges(headers,storage,clockVisible){
      // wall time on a possibly skewed device.
      const elapsed=Math.max(0,roll.serverNow-roll.startedAt);
      landing=false;
-     if(dialog.open)dialog.close();
+     if(dialog.open)dismissPanel(dialog);
      play({letters:roll.letters,startedAt:Date.now()-elapsed});
     }catch{if(current===run)failed(()=>land(code,play))}
    };

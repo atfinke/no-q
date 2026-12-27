@@ -3,6 +3,21 @@ import {cell,LIMIT} from './board.mjs';
 // Face sets transcribed by owners of the physical game.
 export const faces=['MMLLBY','VFGKPP','HHNNRR','DFRLLW','RRDLGG','XKBSZN','WHHTTP','CCBTJD','CCMTTS','OIINNY','AEIOUU','AAEEOO'];
 
+// Die IDs, not serialized array order, identify a challenge roll. Keep the
+// original geometry, including off-center layouts from a wider viewport.
+export function restoreChallengeDice(saved,letters){
+ if(!Array.isArray(saved)||saved.length!==faces.length||letters?.length!==faces.length)return null;
+ const dice=[];
+ for(const die of saved){
+  const id=die?.id;
+  if(!Number.isInteger(id)||id<0||id>=faces.length||dice[id]||
+     die.letter!==letters[id]||!faces[id].includes(die.letter)||
+     !Number.isFinite(die.x)||!Number.isFinite(die.y))return null;
+  dice[id]={...die,z:Number.isFinite(die.z)?die.z:id};
+ }
+ return dice;
+}
+
 // The camera gives us cells, not die IDs. A flexible letter may need
 // to give up its die so a later letter can use the only match it has.
 export function assignDice(tiles){

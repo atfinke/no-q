@@ -1,6 +1,6 @@
 import {personalRecords} from './records.mjs';
 import {setupImport} from './import.mjs';
-import {fitPanel} from './panel.mjs';
+import {fitPanel,dismissPanel} from './panel.mjs';
 import {arrangementKey,wordsOnBoard} from './rules.mjs';
 import {drawBoard,openShare,timeLabel as duration} from './share.mjs';
 
@@ -448,7 +448,8 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
  document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&(archive.unsaved||dictionary.waiting()||dialog.open))refresh();
  });
- get('history-done').onclick=()=>dialog.close();
+ get('history-done').onclick=()=>dismissPanel(dialog);
+ dialog.oncancel=e=>{e.preventDefault();dismissPanel(dialog)};
  dialog.onclose=()=>{
   if(dialog.open)return;
   request++;recordRequest++;

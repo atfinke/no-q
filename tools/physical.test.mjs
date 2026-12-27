@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {cell,LIMIT} from '../dist/board.mjs';
-import {assignDice,faces} from '../dist/dice.mjs';
+import {assignDice,faces,restoreChallengeDice} from '../dist/dice.mjs';
 import {wordsOnBoard} from '../dist/rules.mjs';
 import worker from '../dist/server/index.js';
 import {localDB} from './local-db.mjs';
@@ -16,6 +16,18 @@ const other=board.map(d=>({...d,x:d.y,y:d.x}));
 const host='a'.repeat(32),guest='b'.repeat(32),gameId='c'.repeat(32);
 const imported={op:'save',mode:'physical',board,gameId,solvedAt:12345,elapsedMs:null};
 const list={op:'list'};
+
+test('a resumed challenge restores by ID without losing repeated letters or shifted coordinates',()=>{
+ const letters=board.map(d=>d.letter).join('');
+ const layout=board.map(d=>({...d,x:d.x+840,z:12-d.id}));
+ const saved=layout.slice().reverse();
+ assert.deepEqual(restoreChallengeDice(saved,letters),layout);
+ assert.equal(saved[0].id,11);
+ for(const change of [{id:0},{id:-1},{x:NaN},{y:null},{letter:'Q'}]){
+  assert.equal(restoreChallengeDice([{...saved[0],...change},...saved.slice(1)],letters),null);
+ }
+ assert.equal(restoreChallengeDice(layout,letters.slice(1)),null);
+});
 
 test('a non-greedy match keeps each cell and assigns repeated letters to distinct dice',()=>{
  assert.equal(board.length,12);

@@ -9,6 +9,13 @@ export function fitPanel(dialog,change){
  if(!visible||!dialog.open||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  const after=[dialog.offsetWidth,dialog.offsetHeight];
  if(after.every((n,i)=>Math.abs(n-before[i])<2))return;
+ // A two-column board comparison can be almost twice as wide as
+ // its detail view. Soften the reflow without a blank frame.
+ if(Math.abs(after[0]-before[0])>80){
+  for(const node of dialog.children)if(!node.hidden){
+   node.animate([{opacity:.45},{opacity:1}],{duration:165,easing:'ease-out'});
+  }
+ }
  const frames=[before,after].map(([width,height])=>({width:width+'px',height:height+'px'}));
  const animation=dialog.animate(frames,{duration:210,easing:'cubic-bezier(.2,.75,.25,1)'});
  resizing.set(dialog,animation);
@@ -44,13 +51,27 @@ export function watchEdges(scroller,depth=32){
  return update;
 }
 
-// Reverse at the current progress, including when Escape arrives mid-entry.
-export function dismissPanel(dialog){
- if(dialog.classList.contains('leaving'))return;
- const entrance=dialog.getAnimations().find(a=>a.animationName==='preview-in');
- if(!entrance||matchMedia('(prefers-reduced-motion: reduce)').matches)return dialog.close();
+// Reverse previews from their current progress. Ordinary panels have
+// already released their entrance animation once it finished.
+export function dismissPanel(dialog,close=()=>dialog.close()){
+ if(!dialog.open||dialog.classList.contains('leaving'))return;
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return close();
+ const animations=dialog.getAnimations({subtree:true});
+ const entrance=animations.find(a=>a.animationName==='preview-in'||a.animationName==='panel-in');
+ const backdrop=animations.find(a=>a.animationName==='backdrop-in');
  dialog.classList.add('leaving');
- entrance.reverse();
- const finish=()=>{if(dialog.open&&dialog.classList.contains('leaving'))dialog.close()};
- entrance.finished.then(finish,finish);
+ let exit=entrance;
+ if(entrance)entrance.reverse();
+ else{
+  const {opacity,translate}=getComputedStyle(dialog);
+  exit=dialog.animate([{opacity,translate},{opacity:0,translate:'0 5px'}],
+   {duration:160,easing:'ease-in-out',fill:'forwards'});
+ }
+ backdrop?.reverse();
+ const finish=()=>{
+  if(dialog.open&&dialog.classList.contains('leaving'))close();
+  dialog.classList.remove('leaving');
+  if(!entrance)exit.cancel();
+ };
+ exit.finished.then(finish,finish);
 }

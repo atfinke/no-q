@@ -149,14 +149,57 @@ test('independent profiles share times, read alerts and prefetch authorized comp
 
 });
 
-test('holding and dragging a die keeps the text unselected',async()=>{
- const p=await browser.newPage({viewport:{width:375,height:660},isMobile:true,hasTouch:true});
- const key='qless-tabletop-v5',saved=structuredClone(board);
- saved[11].x+=60;
- await p.addInitScript(({key,saved})=>localStorage.setItem(key,JSON.stringify({dice:saved})),{key,saved});
- await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
- await p.goto(base);
- await p.waitForSelector('[data-die]');
+test('cold resume restores before first paint and keeps touch working',{timeout:40000},async()=>{
+ const guest=keys[1];
+ const {code}=await post(0,'create',{board});
+ const saved=board.map(d=>({...d,x:d.x+240,y:d.y-180}));saved[11].x=900;
+ const key='qless-tabletop-v5-challenge-'+code;
+ await post(1,'start',{code});
+ for(const [label,delay,rev] of [['fast',0,false],['slow',600,false],['reordered',600,true],['history',600,true]]){
+  const p=await browser.newPage({viewport:{width:375,height:660},isMobile:true,hasTouch:true});
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));
+  await p.addInitScript(({key,dice,guest})=>{
+   localStorage.setItem('qless-device',guest);
+   localStorage.setItem(key,JSON.stringify({dice}));
+   window.framesSeen=[];
+   function frame(t){
+    const all=[...document.querySelectorAll('[data-die]')];
+    const modal=document.querySelector('dialog[open]');
+    const points=all.map(b=>{const r=b.getBoundingClientRect();return [r.x,r.y,r.width,r.height]});
+    window.framesSeen.push({t,modal:!!modal,points});
+    if(window.framesSeen.length<180)requestAnimationFrame(frame);
+   }requestAnimationFrame(frame);
+  },{key,dice:rev?saved.slice().reverse():saved,guest});
+  await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+  await p.route('**/api/challenge',async r=>{
+   if(r.request().postDataJSON().op==='start'&&delay)await new Promise(r=>setTimeout(r,delay));
+   await r.continue();
+  });
+  if(label==='history'){
+   await p.goto(base);
+   await p.click('#history-open');
+   await p.click('#history-challenges');
+   await p.locator('.recent-row[data-code="'+code+'"]').filter({hasText:'Resume'}).click({timeout:5000});
+   await p.waitForURL(base+'?challenge='+code);
+  }else await p.goto(base+'?challenge='+code);
+  if(delay)await p.waitForTimeout(370);
+  if(delay){
+   assert.equal((await p.innerText('#challenge-dialog')).trim(),'Opening challenge…');
+   assert.equal(await p.locator('#challenge-title').evaluate(el=>getComputedStyle(el).textAlign),'start');
+   await p.screenshot({path:'.qa/'+label+'-waiting.png'});
+  }
+  await p.waitForSelector('[data-die]',{timeout:3000});await p.waitForTimeout(350);
+  const [tiles,frames]=await p.evaluate(key=>[JSON.parse(localStorage.getItem(key)).dice,window.framesSeen],key);
+  const shown=frames.filter(f=>f.points.length);
+  assert(shown.length>1);
+  assert(shown.every(f=>f.points.length===12));
+  let delta=0;
+  for(const f of shown)f.points.forEach((a,i)=>a.forEach((x,j)=>delta=Math.max(delta,Math.abs(x-shown[0].points[i][j]))));
+  const intact=tiles.every((d,i)=>d.id===i&&saved[i].x===d.x&&saved[i].y===d.y&&saved[i].letter===d.letter);
+
+  await p.screenshot({path:'.qa/'+label+'-resume.png'});
+  {
+   assert(intact);assert.equal(delta,0);assert.equal(errors.length,0);
    assert.equal(await p.locator('[data-die] .die-front').first().evaluate(s=>getComputedStyle(s).userSelect),'none');
    const target=p.locator('[data-die="0"]');
    const rect=await target.boundingBox();const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
@@ -168,7 +211,79 @@ test('holding and dragging a die keeps the text unselected',async()=>{
    await p.waitForTimeout(250);
    assert.equal(await p.evaluate(()=>getSelection().toString()),'');
    assert.notEqual(await p.evaluate(key=>JSON.parse(localStorage.getItem(key)).dice[0].y,key),saved[0].y);
+  }
+  await p.close();
+ }
+});
+
+test('panel exits reverse once, restore input and respect reduced motion',async()=>{
+ const p=await browser.newPage();
+ p.setDefaultTimeout(3000);
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ await p.goto(base);
+ for(const reduced of [false,true]){
+  await p.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
+  for(const [open,dialog,close] of [
+   ['#mode-together','#rooms','#close-room'],
+   ['#history-open','#history-dialog','#history-done']
+  ]){
+   await p.click(open);
+   const state=await p.evaluate(([dialog,close])=>{
+    const panel=document.querySelector(dialog);
+    const button=document.querySelector(close);
+    button.click();button.click();
+    return [panel.open,panel.classList.contains('leaving')];
+   },[dialog,close]);
+   assert.deepEqual(state,[!reduced,!reduced]);
+   await p.waitForSelector(dialog+':not([open]):not(.leaving)',{state:'attached'});
+   await p.click(open);
+   await p.waitForSelector(dialog+'[open]');
+   await p.keyboard.press('Escape');
+   await p.waitForSelector(dialog+':not([open]):not(.leaving)',{state:'attached'});
+  }
+ }
  await p.close();
+});
+
+test('reduced motion keeps the solved view and room controls usable',{timeout:30000},async()=>{
+ const ctx=await browser.newContext({viewport:{width:390,height:790},reducedMotion:'reduce',hasTouch:true,isMobile:true});
+ await ctx.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ const p=await ctx.newPage();
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ await p.addInitScript(board=>{
+  localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice:board}));
+ },board);
+ await p.goto(base);await p.waitForSelector('#result-share');
+ assert.equal(await p.locator('#table [data-die]:visible').count(),0);
+ assert.equal(await p.locator('#parade').isVisible(),false);
+ await p.close();
+ const fresh=await ctx.newPage();fresh.setDefaultTimeout(5000);await fresh.goto(base);
+ await fresh.click('#history-open');await fresh.click('#history-records');await fresh.waitForSelector('.record-row');
+ assert.equal(await fresh.locator('.record-totals strong').first().innerText(),'1');
+ await fresh.click('#history-done');
+ assert.equal(await fresh.locator('#how-open,#activity-toggle').count(),0);
+ await fresh.click('#roll');
+ await fresh.click('#mode-together');await fresh.fill('#player-name','Ari');await fresh.click('#create-room');
+ await fresh.waitForSelector('#invite');await fresh.click('#close-room');
+ const second=await browser.newPage({viewport:{width:1024,height:760},reducedMotion:'reduce'});
+ second.setDefaultTimeout(5000);
+ await second.route('**/api.dictionaryapi.dev/**',r=>r.abort());await second.goto(fresh.url());
+ await second.fill('#player-name','Bea');await second.click('#join-room');await second.waitForSelector('#invite');await second.click('#close-room');
+ await fresh.waitForFunction(()=>document.querySelector('#room-count-number').textContent==='2');
+ // A random die may have a neighbor on the right and land back in its own cell.
+ const rightmost=await fresh.locator('[data-die]').evaluateAll(dice=>
+  dice.sort((a,b)=>b.getBoundingClientRect().x-a.getBoundingClientRect().x)[0].dataset.die);
+ const selector='[data-die="'+rightmost+'"]';
+ const moved=await fresh.locator(selector).getAttribute('aria-label');
+ await fresh.locator(selector).press('ArrowRight');
+ await second.waitForFunction(({selector,moved})=>document.querySelector(selector).getAttribute('aria-label')!==moved,{selector,moved});
+ const finalLabel=await second.locator(selector).getAttribute('aria-label');
+ assert.equal(await fresh.locator(selector).getAttribute('aria-label'),finalLabel);
+ await second.reload();await second.waitForSelector('#room-count');
+ assert.equal(await second.locator(selector).getAttribute('aria-label'),finalLabel);
+
+ assert.deepEqual(errors,[]);
+ await ctx.close();await second.close();
 });
 
 test('mixed Word Check puts errors before definitions and fits small viewports',async()=>{

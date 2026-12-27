@@ -5,10 +5,13 @@
     "dev": "npm run build && node tools/preview.mjs",
     "test": "node tools/build.mjs && node --test tools/*.test.mjs",
     "test:browser": "node tools/build.mjs && node --test tools/browser.cjs",
+    "test:motion": "node tools/build.mjs && node tools/audit-motion.cjs && node tools/check-motion.cjs",
+    "trace:motion": "node tools/build.mjs && node tools/trace-motion.cjs",
     "build": "node tools/build.mjs"
   },
   "name": "qless",
   "devDependencies": {
-    "playwright": "1.62.1"
+    "playwright": "1.62.1",
+    "sharp": "0.35.5"
   }
 }

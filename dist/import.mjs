@@ -214,21 +214,41 @@ export function setupImport(root,dialog,title,{lookupWords,resolvePhoto},save,ne
    }
    updateControls();
   }
+  // moveTile and turn preserve the tile order, even for repeated letters.
+  // Measure the displayed positions before paint replaces the grid buttons.
+  function positions(next){
+   if(matchMedia('(prefers-reduced-motion: reduce)').matches||
+    tiles.length!==next.length||tiles.some((t,i)=>t.letter!==next[i].letter))return;
+   return tiles.map(t=>cellButton(t).getBoundingClientRect());
+  }
+  function settle(before){
+   if(!before)return;
+   const buttons=tiles.map(cellButton);
+   const after=buttons.map(b=>b.getBoundingClientRect());
+   before.forEach((r,i)=>{
+    const dx=r.x-after[i].x,dy=r.y-after[i].y;
+    if(Math.abs(dx)+Math.abs(dy)<.5)return;
+    buttons[i].animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],
+     {duration:175,easing:'cubic-bezier(.2,.75,.25,1)'});
+   });
+  }
   function change(next,p,reset=false){
    if(saving||photoVisible)return;
    const nextFrame=frameFor(next,reset?null:frame);
    if(nextFrame.cols>18||nextFrame.rows>18){note.textContent='Move the dice closer together.';return}
+   const before=positions(next);
    stack.push({tiles,frame,active});
    if(stack.length>80)stack.shift();
    tiles=next;active=p;frame=nextFrame;
    saveId=null;
-   paint();check();
+   paint();settle(before);check();
   }
   undo.onclick=()=>{
    if(!stack.length||saving||photoVisible)return;
+   const before=positions(stack.at(-1).tiles);
    ({tiles,active,frame}=stack.pop());
    saveId=null;
-   paint();check();
+   paint();settle(before);check();
   };
   rotate.onclick=()=>change(tiles.map(turn),null,true);
   function type(letter){
@@ -255,31 +275,45 @@ export function setupImport(root,dialog,title,{lookupWords,resolvePhoto},save,ne
    if(e.button!==0||!e.isPrimary||drag||e.target===grid)return;
    const point=coords(e.target);
    if(!cellAt(point))return;
-   drag={id:e.pointerId,button:e.target,point,x:e.clientX,y:e.clientY};
+   // Freeze a settling die under the finger. A tap resumes the slide.
+   const slides=e.target.getAnimations();
+   for(const a of slides)a.pause();
+   drag={id:e.pointerId,button:e.target,point,x:e.clientX,y:e.clientY,slides};
    e.target.setPointerCapture(e.pointerId);
   };
   grid.onpointermove=e=>{
    if(e.pointerId!==drag?.id)return;
+   if(!drag.moving){
+    if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return;
+    if(drag.slides.length){
+     const rect=drag.button.getBoundingClientRect();
+     for(const a of drag.slides)a.cancel();
+     const rest=drag.button.getBoundingClientRect();
+     drag.x+=rest.x-rect.x;drag.y+=rest.y-rect.y;
+    }
+    drag.moving=true;
+   }
    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-   if(!drag.moving&&Math.hypot(dx,dy)<5)return;
-   drag.moving=true;
    drag.button.style.transform='translate('+dx+'px,'+dy+'px)';
    drag.button.classList.add('dragging');
   };
   grid.onpointerup=e=>{
    if(drag?.id!==e.pointerId)return;
-   const {moving,point,button}=drag;
+   const {moving,point,button,slides}=drag;
    drag=null;
-   if(!moving)return;
+   if(!moving){
+    for(const a of slides)if(matchMedia('(prefers-reduced-motion: reduce)').matches)a.finish();else a.play();
+    return;
+   }
    const rect=grid.getBoundingClientRect();
    const x=frame.x+Math.floor((e.clientX-rect.left)*frame.cols/rect.width);
    const y=frame.y+Math.floor((e.clientY-rect.top)*frame.rows/rect.height);
    const to={x,y};
    if(cellButton(to)&&!sameCell(to,point))change(moveTile(tiles,point,to),to);
-   else{button.style.transform='';button.classList.remove('dragging')}
+   else{const before=positions(tiles);button.style.transform='';button.classList.remove('dragging');settle(before)}
   };
   grid.onlostpointercapture=grid.onpointercancel=e=>{
-   if(drag?.id===e.pointerId){drag=null;paint()}
+   if(drag?.id===e.pointerId){const before=positions(tiles);drag=null;paint();settle(before)}
   };
   grid.onclick=e=>{if(e.target!==grid)pick(coords(e.target))};
   for(const letters of ['WERTYUIOP','ASDFGHJKL','>ZXCVBNM<']){
