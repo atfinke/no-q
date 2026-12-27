@@ -117,7 +117,11 @@ test('independent profiles share times, read alerts and prefetch authorized comp
  assert.equal(await b.innerText('#challenge-title'),'Challenge');
  assert.equal(b.requestsSeen.length,0);
  assert.equal(await b.locator('.challenge-host .game-time').count(),0);
+ const startRequest=b.waitForRequest(r=>r.url()===base+'api/challenge'&&r.postDataJSON()?.op==='start');
  await b.locator('.challenge-name input').fill('Bea');await b.click('#challenge-play');await b.waitForSelector('[data-die]');
+ const profile=(await startRequest).postDataJSON().profile;
+ assert.equal(profile,await b.evaluate(()=>JSON.parse(localStorage.getItem('noq-play-v1')).profile));
+ assert.notEqual(profile,keys[1]);
  await b.evaluate(({board,code})=>localStorage.setItem('noq-tabletop-v1-challenge-'+code,JSON.stringify({dice:board})),{code,board});
  await b.reload();await b.waitForSelector('#result-challenge');
  await b.click('#result-challenge');await b.waitForSelector('.player-board');

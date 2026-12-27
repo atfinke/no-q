@@ -25,6 +25,30 @@ function setup(t){
  return {call,DB};
 }
 
+test('accepted challenge starts count one play day per profile without linking invites, retries or device keys',async t=>{
+ const {call,DB}=setup(t);
+ const profile='7'.repeat(32),day=86400000,midnight=Date.parse('2026-12-28T00:00:00Z');
+ t.mock.timers.enable({apis:['Date'],now:midnight-2500});
+ const {code}=await call(host,create);
+ const start={op:'start',code,profile,name:'Chris'};
+ const days=async()=> (await DB.prepare("SELECT * FROM qmetrics WHERE mode='challenge' ORDER BY started").bind().all()).results;
+ await call(guest,{op:'open',code,profile});
+ await call(host,start,409);
+ assert.equal((await days()).length,0);
+ const joined=await call(guest,start);
+ assert.ok(!JSON.stringify(joined).includes(profile));
+ await call(guest,{...start,...await call(host,create)});
+ t.mock.timers.tick(5000);
+ await call(guest,start); // Resuming yesterday's attempt is not a new start.
+ assert.equal((await days()).length,1);
+ await call(guest,{...start,...await call(host,create)});
+ const rows=await days();
+ assert.deepEqual(rows.map(r=>r.started),[midnight-day,midnight]);
+ for(const row of rows)assert.deepEqual(JSON.parse(row.detail),{v:1,profile});
+ const serialized=JSON.stringify(rows);
+ for(const secret of [code,guest,'Chris'])assert.ok(!serialized.includes(secret));
+});
+
 test('preview reveals no dice and creates no attempt, even after another player starts',async t=>{
  const {call,DB}=setup(t);
  await call('',create,401);

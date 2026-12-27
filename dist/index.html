@@ -604,7 +604,7 @@ const archive=createArchive(storage,async body=>{
  if(!response.ok)throw Object.assign(Error('History unavailable'),{status:response.status});
  return response.json();
 });
-const challenges=createChallenges(headers,storage,()=>clockOn);
+const challenges=createChallenges(headers,storage,()=>clockOn,stats.profile);
 const refreshHistory=setupHistory(archive,()=>clockOn,!!storage,challenges,{
  lookupWords,resolvePhoto,waiting:()=>retryCheck===autoRun,retry:retryValidation
 });

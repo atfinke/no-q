@@ -25,7 +25,7 @@ export async function report(query){
     MAX(CASE WHEN i=(9*n+9)/10 THEN ms END) p90Ms FROM ranked GROUP BY mode`);
  const users=await rolls(`, people AS (
    SELECT 'solo' mode,json_extract(detail,'$.profile') profile,started FROM rolls WHERE mode='solo'
-   UNION ALL SELECT 'together',p.value,started FROM rolls,json_each(detail,'$.profiles') p WHERE mode='together'
+   UNION ALL SELECT 'together',p.value,started FROM rolls,json_each(detail,'$.contributors') p WHERE mode='together'
   ), dates AS (
    SELECT mode,profile,COUNT(DISTINCT started/${DAY}) days FROM people GROUP BY mode,profile
   ) SELECT mode,COUNT(*) profiles,SUM(days>1) AS repeatProfiles FROM dates GROUP BY mode`);
