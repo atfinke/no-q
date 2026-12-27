@@ -2,7 +2,7 @@ import {watchEdges,dismissPanel} from './panel.mjs';
 import {cell} from './board.mjs';
 import {wordsOnBoard} from './rules.mjs';
 
-const home='https://qless.j3d1.chatgpt.site/';
+const home='https://noq.andrewfinke.com/';
 
 // Only accept a published homepage. In particular, never use location.href.
 export function publicHome(configured){

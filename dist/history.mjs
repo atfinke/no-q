@@ -22,7 +22,7 @@ export function deviceId(storage){
 // Persist before sending so a reroll, offline session or reload cannot lose a win.
 export function createArchive(storage,send){
  const prefix='qless-outbox:';
- const pending=new Map(),volatile=new Set();
+ const pending=new Map(),volatile=new Set(),blocked=new Set();
  let revision=0;
  try{
   for(const key of Object.keys(storage)){
@@ -34,17 +34,29 @@ export function createArchive(storage,send){
   }
  }catch{}
  const inFlight=new Map();
- function flush(){
-  return Promise.all([...pending].map(([key,item])=>{
-   if(!inFlight.has(key)){
-    const task=send(item).then(()=>{
-     pending.delete(key);volatile.delete(key);revision++;
-     try{storage.removeItem(key)}catch{}
-    }).catch(()=>{}).finally(()=>inFlight.delete(key));
-    inFlight.set(key,task);
-   }
-   return inFlight.get(key);
-  }));
+ async function flush(){
+  // A quota outage must not fan out into a request per offline solve.
+  const batch=[...pending];
+  for(let i=0;i<batch.length;i+=2){
+   const saved=await Promise.all(batch.slice(i,i+2).map(([key,item])=>{
+    if(!pending.has(key)||blocked.has(key))return true;
+    if(!inFlight.has(key)){
+     const task=send(item).then(()=>{
+      pending.delete(key);volatile.delete(key);revision++;
+      try{storage.removeItem(key)}catch{}
+      return true;
+     }).catch(error=>{
+      // An old dictionary or an identity conflict may affect a single
+      // entry. Retain it locally without starving the rest of this device.
+      if([400,409,422].includes(error.status)){blocked.add(key);return true}
+      return false;
+     }).finally(()=>inFlight.delete(key));
+     inFlight.set(key,task);
+    }
+    return inFlight.get(key);
+   }));
+   if(saved.includes(false))break;
+  }
  }
  function record(gameId,dice,solvedAt,elapsedMs){
   const board=dice.map(({id,x,y,letter})=>({id,x,y,letter}));
@@ -76,7 +88,12 @@ export function createArchive(storage,send){
   return [...merged.values()].sort((a,b)=>b.solutions.at(-1).solvedAt-a.solutions.at(-1).solvedAt);
  }
  async function list(offset){
-  const result=await send({op:'list',offset});
+  let result;
+  try{result=await send({op:'list',offset})}
+  catch(error){
+   if(offset||!pending.size)throw error;
+   return {offset:0,more:false,games:withLocal([]),localOnly:true};
+  }
   return {...result,offset:offset+result.games.length,games:offset?result.games:withLocal(result.games)};
  }
  // Keep a session-only index, never an independent set of counters. On
@@ -118,7 +135,7 @@ export function createArchive(storage,send){
   await send({op:'save',gameId,mode:'physical',board,solvedAt,elapsedMs:null});
   revision++;
  }
- return {record,flush,savePhysical,all,list,get unsaved(){return pending.size},get volatile(){return volatile.size}};
+ return {record,flush,savePhysical,all,list,get blocked(){return blocked.size},get unsaved(){return pending.size},get volatile(){return volatile.size}};
 }
 
 function node(tag,className,text){
@@ -381,7 +398,9 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
   more.hidden=!result.more;
   status.textContent=seen.size?'':'No games yet. Shared rolls are in Challenges.';
   if(!seen.size)status.prepend(glyph('history-open'));
-  retry.hidden=!archive.volatile;
+  retry.hidden=!archive.volatile&&!result.localOnly;
+  if(result.localOnly)status.textContent="Showing unsynced games on this device.";
+  if(archive.blocked)status.textContent="A game couldn’t sync. It’s still on this device.";
   if(archive.volatile)status.textContent=atRisk;
  }
  async function load(reset){

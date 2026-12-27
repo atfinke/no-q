@@ -7,4 +7,17 @@ dist/server/
 *.sqlite-*
 wordlist.local.txt
 
+.cloudflare/
+.dev.vars*
 .qa/
+
+.noq/
+*.local.sql
+*.local.json
+*.local.txt
+*.backup
+*.sqlite3
+*.db
+*.db-*
+*.dump
+*.local.zip

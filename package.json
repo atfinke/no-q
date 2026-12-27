@@ -7,11 +7,21 @@
     "test:browser": "node tools/build.mjs && node --test tools/browser.cjs",
     "test:motion": "node tools/build.mjs && node tools/audit-motion.cjs && node tools/check-motion.cjs",
     "trace:motion": "node tools/build.mjs && node tools/trace-motion.cjs",
-    "build": "node tools/build.mjs"
+    "build": "node tools/build.mjs",
+    "build:production": "node tools/build.mjs --production && cf build",
+    "test:realtime": "npm run build:edge && node tools/realtime.cjs",
+    "test:load": "npm run build:edge && node tools/load.cjs",
+    "test:edge": "npm run build:edge && node tools/verify-build.mjs && node --test tools/edge.cjs",
+    "build:edge": "node tools/build.mjs && cf build"
   },
   "name": "no-q",
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
+    "cf": "1.4.0",
+    "miniflare": "5.20261217.1",
     "playwright": "1.62.1",
-    "sharp": "0.35.5"
+    "sharp": "0.35.5",
+    "vite": "8.4.6",
+    "ws": "8.23.1"
   }
 }

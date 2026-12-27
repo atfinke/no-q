@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {cell,LIMIT} from '../dist/board.mjs';
 import {assignDice,faces,restoreChallengeDice} from '../dist/dice.mjs';
 import {wordsOnBoard} from '../dist/rules.mjs';
-import worker from '../dist/server/index.js';
+import worker from './legacy-room.mjs';
 import {localDB} from './local-db.mjs';
 
 // Assigning the first available die to B and both Ls would strand W.

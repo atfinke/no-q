@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {fork}=require('node:child_process');
 const {once}=require('node:events');
 const {mkdirSync}=require('node:fs');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
 const board=[[6,2],[5,1],[1,2],[3,2],[7,2],[0,2],[5,3],[4,2],[5,0],[2,2],[5,2],[5,4]]
  .map(([x,y],id)=>({id,letter:'LKNWLSTBSOAE'[id],x:x*60,y:y*60,z:id}));
 const keys=['a','b','c'].map(c=>c.repeat(32));
@@ -14,7 +14,7 @@ before(async()=>{
  server=fork('tools/preview.mjs',[],{env:{...process.env,QLESS_HOST:'127.0.0.1',QLESS_DB:':memory:',PORT:'0'}});
  const [port]=await once(server,'message');
  base='http://127.0.0.1:'+port+'/';
- browser=await chromium.launch({executablePath:process.env.CHROMIUM});
+ browser=process.env.WEBKIT?await webkit.launch({executablePath:process.env.WEBKIT}):await chromium.launch({executablePath:process.env.CHROMIUM});
 });
 after(async()=>{
  server?.kill();
@@ -375,4 +375,37 @@ test('mixed Word Check puts errors before definitions and fits small viewports',
   await p.screenshot({path:'.qa/word-'+width+'.png'});
  }
  await p.close();
+});
+
+test('a fresh profile restores a portable key and renders the original private history',async()=>{
+ const old=await browser.newPage(),fresh=await browser.newPage();
+ for(const p of [old,fresh]){
+  p.setDefaultTimeout(6000);
+  await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+  if(p===fresh){
+   // Home Screen launches the game first. A newly generated first board
+   // must not prevent a restore before any moves have been made.
+   await p.goto(base);
+   await p.click('#history-open');await p.click('#move-game');
+   await p.waitForURL('**/transfer.html');
+  }else await p.goto(base+'transfer.html');
+ }
+ const id='5678'.repeat(8);
+ await old.evaluate(({id,board})=>{
+  localStorage.setItem('qless-device',id);
+  localStorage.setItem('qless-outbox:'+id+':0,0,A',JSON.stringify({op:'save',gameId:id,board,solvedAt:Date.now(),elapsedMs:50}));
+ },{id,board});
+ await old.click('#backup');await old.waitForSelector('#file');
+ const code=await old.inputValue('#code');
+ const download=old.waitForEvent('download');
+ await old.click('#file');
+ await fresh.setInputFiles('#source',await (await download).path());
+ await fresh.fill('#secret',code);await fresh.click('#restore');
+ await fresh.getByText('Game restored.',{exact:false}).waitFor();
+ await fresh.click('a[href="/"]');
+ await fresh.waitForFunction(()=>!Object.keys(localStorage).some(k=>k.startsWith('qless-outbox:')));
+ await fresh.click('#history-open');await fresh.waitForSelector('.game-row');
+ assert.equal(await fresh.evaluate(()=>localStorage.getItem('qless-device')),id);
+ assert.equal(await fresh.locator('.game-row').count(),1);
+ await old.close();await fresh.close();
 });

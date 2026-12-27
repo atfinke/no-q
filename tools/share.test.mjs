@@ -87,7 +87,7 @@ test('the selected snapshot survives live changes and follows the clock only for
 });
 
 test('public homepage cannot include the current room, credentials or a local host',()=>{
- const fallback='https://qless.j3d1.chatgpt.site/';
+ const fallback='https://noq.andrewfinke.com/';
  for(const input of [undefined,'','/','http://game.org','https://dev.local','https://localhost:4173',
   'https://127.0.0.1','https://[::1]','https://user:pw@game.org','https://game.org/room/secret']){
   assert.equal(publicHome(input),fallback);

@@ -89,26 +89,26 @@ export function createChallenges(headers,storage,clockVisible){
   try{storage?.setItem(key,value)}catch{}
  }
  // The toolbar dot follows the same read receipts as the comparison.
- let alertVersion=0,alertTimer,latest;
+ let alertVersion=0,lastAlert=0,latest;
  function displayAlert(alert){
   const history=$('history-open');
   latest=alert?.code;
   history.toggleAttribute('data-alert',!!latest);
   history.setAttribute('aria-label',latest?'Game History, new challenge results':'Game History');
  }
- function scheduleAlerts(){
-  clearTimeout(alertTimer);
-  if(!document.hidden)alertTimer=setTimeout(refreshAlerts,60000);
- }
+ // No background polling. Refresh during activity at most once a minute.
+ window.addEventListener('pointerdown',()=>{
+  if(Date.now()-lastAlert>60000&&!dialog.open)refreshAlerts();
+ },{passive:true});
  async function refreshAlerts(){
-  clearTimeout(alertTimer);
   if(document.hidden)return;
+  lastAlert=Date.now();
   const version=++alertVersion;
   try{
    const result=await request({op:'list',alerts:'only'});
    if(version===alertVersion)displayAlert(result.alert);
   }catch{/* Keep the last known badge through a disconnection. */}
-  finally{if(version===alertVersion)scheduleAlerts()}
+
  }
  window.addEventListener('online',()=>{
   refreshAlerts();
@@ -233,7 +233,7 @@ export function createChallenges(headers,storage,clockVisible){
    remember(key,JSON.stringify(first));
   }
   const entry={first};
-  entry.task=request({op:'submit',code,board:first.board,finishedAt:first.finishedAt}).then(()=>{
+  entry.task=request({op:'submit',code,ackOnly:true,board:first.board,finishedAt:first.finishedAt}).then(()=>{
    try{storage.removeItem(key)}catch{}
    return true;
   }).catch(()=>{entry.task=null;return false});
@@ -411,6 +411,7 @@ export function createChallenges(headers,storage,clockVisible){
   if(scroll!=null)dialog.scrollTop=scroll;
   trackBoards(code,solutions,content,scroll==null);
   // Append new solves without moving the reader back to the top.
+  let checks=0;
   async function check(){
    if(current!==run||!dialog.open)return;
    if(!document.hidden){
@@ -431,7 +432,7 @@ export function createChallenges(headers,storage,clockVisible){
      }
     }catch{/* Keep the current boards during transient network errors. */}
    }
-   if(current===run)poll=setTimeout(check,12000);
+   if(current===run&&++checks<6)poll=setTimeout(check,Math.min(60000,12000*checks));
   }
   poll=setTimeout(check,count===1?5000:12000);
  }
@@ -556,7 +557,7 @@ export function createChallenges(headers,storage,clockVisible){
      status.textContent=navigator.onLine?'Couldn’t load challenges.':'You’re offline.';
      more.hidden=false;more.textContent='Try Again';
     });
-   }finally{clearTimeout(slow);more.disabled=false;scheduleAlerts()}
+   }finally{clearTimeout(slow);more.disabled=false;lastAlert=Date.now()}
   }
   load();
  }

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>No Q · Move your game</title>
+<style>
+body{background:#172a25;color:#faf9ef;font:17px/1.45 system-ui;margin:3em auto;padding:0 1.2em;max-width:30em}
+h1,h2{line-height:1.2}h2{font-size:1.2em;margin-top:2em}
+a{color:#d4f879;display:block;margin:1em 0}
+input,button{display:block;box-sizing:border-box;font:inherit;border-radius:.55em;max-width:100%;padding:.6em;margin:.4em 0 1em;border:0}
+button{font-weight:bold;background:#d4f879;color:#172a25}input{width:100%;background:#fff}
+[hidden]{display:none}p{color:#d4dfd7}
+</style>
+<script type="module" src="./transfer-ui.mjs"></script>
+</head>
+<body>
+<main>
+<h1>Move your game</h1>
+<p>Move access to your saved games, this board, pending solves and this tab’s room seats. Safari and the Home Screen app may need separate backups.</p>
+<h2>On your current device</h2>
+<p>Keep the file and its code separate. Anyone with both can access your history.</p>
+<button id="backup">Create backup</button>
+<section hidden id="download">
+<label>Save this recovery code<input id="code" readonly autocomplete="off"></label>
+<a id="file" download="no-q.backup">Download encrypted backup</a>
+</section>
+<h2>In a fresh browser or app</h2>
+<p>Restore before playing. Use only your own backup. This won’t merge two histories.</p>
+<label>Backup file<input id="source" type="file"></label>
+<label>Recovery code<input id="secret" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<button id="restore">Restore game</button>
+<p role="status" id="status"></p><div id="resume"></div>
+<a href="/">Play No Q</a>
+</main>
+</body>
+</html>

@@ -1,11 +1,19 @@
 let dictionary;
+const url='wordlist.txt';
 function getDictionary(){
- return dictionary??=fetch('wordlist.txt').then(r=>{
+ return dictionary??=fetch(url).then(r=>{
   if(!r.ok)throw Error('Word list unavailable');
   return r.text();
- }).then(t=>{
+ }).then(async t=>{
+  const pin=url.split('?v=')[1];
+  if(pin&&crypto.subtle){
+   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));
+   const actual=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+   if(actual!==pin)throw Error('Dictionary version mismatch');
+  }
   if(!t.trim())throw Error('Incomplete word list');
-  const set=new Set(t.trim().toUpperCase().split(/\s+/));
+  const set=new Set(t.split('\n').filter(w=>/^[A-Z]{3,12}$/.test(w)));
+  if(!set.size)throw Error('Empty dictionary');
   return set;
  }).catch(e=>{dictionary=undefined;throw e});
 }

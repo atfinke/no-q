@@ -41,7 +41,7 @@ test('disconnected groups, uncovered dice and overlaps remain invalid',()=>{
 });
 
 test('the built Worker rejects a fresh room where two legal words touch at a short run',async()=>{
- const {default:worker}=await import('../dist/server/index.js');
+ const {default:worker}=await import('./legacy-room.mjs');
  // Both words are in examples/wordlist.txt. Only the vertical TF makes this fail.
  const cells=layout('FLIGHT','.....FOREST');
  const board=[...'LFRFGSHTTOIE'].map((letter,id)=>{

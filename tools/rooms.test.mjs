@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {localDB} from './local-db.mjs';
-import {roomApi} from '../worker/api.mjs';
-import worker from '../dist/server/index.js';
+import {roomApi} from './legacy-room.mjs';
+import worker from './legacy-room.mjs';
 
 test('Together names only the sender in a current room and leaves the roster unchanged',async t=>{
  const DB=localDB();
@@ -98,7 +98,7 @@ test('a signed-in room player can change only their own name without rejoining',
  assert.equal(peers.find(p=>p.id===guest.id).name,'Jan');
 });
 test('a final placement publishes one persisted win and timer to both players',async()=>{
- const {default:worker}=await import('../dist/server/index.js');
+ const {default:worker}=await import('./legacy-room.mjs');
  const DB=localDB();
  const api=async a=>(await worker.fetch(new Request('https://example.test/api/room',{method:'POST',body:JSON.stringify(a),headers:{'content-type':'application/json'}}),{DB})).json();
  const points=[...[...'SNOWBALL'].map((l,x)=>[l,x-3,0]),['S',2,-2],['K',2,-1],['T',2,1],['E',2,2]];
