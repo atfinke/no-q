@@ -576,7 +576,7 @@ body:has(#review[open][data-review-state=solved]) #table .die{visibility:hidden}
 import {fitPanel,watchEdges,dismissPanel} from './panel.mjs';
 for(const dialog of document.querySelectorAll('.game-panel'))watchEdges(dialog);
 import {wordsOnBoard,arrangementKey,validatedWins} from "./rules.mjs";
-import {definitionFor,createDefinitionPreloader,resultDefinition,reviewGroups} from "./definitions.mjs";
+import {definitionFor,createDefinitionPreloader,definitionText,reviewGroups} from "./definitions.mjs";
 const $=id=>document.getElementById(id), table=$('table');
 $('rooms').oncancel=e=>{e.preventDefault();dismissPanel($('rooms'))};
 // WebKit can start selection on a moving face during a long press.
@@ -1356,11 +1356,11 @@ function renderDefinition({li,word,meaning}){
   const spelling=li.querySelector('strong');
   source.textContent=spelling.textContent;
   spelling.replaceChildren(source);
-  line.textContent=resultDefinition(meaning.text);
+  line.textContent=definitionText(meaning,true);
  }else{
   source.textContent=meaning.part;
   li.querySelector('.word-head').append(source);
-  line.textContent=meaning.text;
+  line.textContent=definitionText(meaning);
  }
  li.append(line);
  $('definition-credit').hidden=false;

@@ -407,3 +407,27 @@ test('a fresh profile ignores prior game data and keeps its own identity on relo
  assert.equal(await p.locator('#move-game').count(),0);
  await p.close();
 });
+
+test('CHROMES shows an attributed base definition in results and Word Check',async()=>{
+ const {assignDice}=await import('../dist/dice.mjs');
+ const dice=assignDice(['.....R.','.....I.','...F.L.','CHROMES','...B...'].flatMap((row,y)=>
+  [...row].flatMap((letter,x)=>letter==='.'?[]:[{letter,x,y}]))).map(d=>({...d,z:d.id}));
+ const p=await browser.newPage({viewport:{width:390,height:780},reducedMotion:'reduce'});
+ await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
+ await p.route('**/api.dictionaryapi.dev/**',r=>{
+  const word=r.request().url().split('/').at(-1);
+  if(word==='chromes')return r.fulfill({status:404});
+  return r.fulfill({json:[{word,license:{name:'CC BY-SA 3.0'},sourceUrls:['https://en.wiktionary.org/wiki/'+word],
+   meanings:[{partOfSpeech:'noun',definitions:[{definition:word==='chrome'?'Chromium.':'A sample definition.'}]}]}]});
+ });
+ await p.goto(base);
+ const row=p.locator('#review-list li').filter({hasText:'Chromes'});
+ await row.getByText('Form of chrome: Chromium.').waitFor({timeout:5000});
+ assert.equal(await row.locator('a').getAttribute('href'),'https://en.wiktionary.org/wiki/chrome');
+ await p.click('#keep-playing');
+ await p.click('#check');
+ await row.getByText('Form of chrome: Chromium.').waitFor({timeout:5000});
+ assert.equal(await row.getByRole('link').innerText(),'base form');
+ assert.equal(await row.getByRole('link').getAttribute('href'),'https://en.wiktionary.org/wiki/chrome');
+ await p.close();
+});
