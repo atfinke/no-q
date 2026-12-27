@@ -27,7 +27,7 @@ test('the local game serves the page and a test dictionary',async()=>{
  assert.match(await words.text(),/SNOWBALL/);
 });
 
-test('crawler metadata use the configured origin and never join a game',async()=>{
+test('crawler metadata and Home Screen icons use the configured origin and never join a game',async()=>{
  const code='a'.repeat(32);
  let queries=0;
  const read=(path,method='GET')=>worker.fetch(new Request('https://example.test'+path,{method}),{
@@ -54,6 +54,14 @@ test('crawler metadata use the configured origin and never join a game',async()=
   assert.equal((await (await read(path,'HEAD')).arrayBuffer()).byteLength,0);
  }
  assert.equal(queries,0);
+ const manifest=await (await read('/manifest.webmanifest')).json();
+ assert.equal(manifest.id,'/');
+ assert.equal(manifest.start_url,'/');
+ assert.equal(manifest.display,'standalone');
+ for(const {src,sizes} of [...manifest.icons,{src:'/images/icon-180.png',sizes:'180x180'}]){
+  const icon=Buffer.from(await (await read(src)).arrayBuffer());
+  assert.equal(icon.readUInt32BE(16)+'x'+icon.readUInt32BE(20),sizes);
+ }
  assert.match(await (await read('/robots.txt')).text(),/Disallow: \/api\//);
  assert.doesNotMatch(await (await read('/sitemap.xml')).text(),/room|challenge|api\//);
 });

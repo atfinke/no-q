@@ -40,8 +40,9 @@ function serveAsset(url,head){
   return new Response(head?null:Uint8Array.from(atob(images[path]),c=>c.charCodeAt(0)),{headers});
  }
  if(!Object.hasOwn(assets,path))return new Response(null,{status:404,headers});
- const type={txt:'text/plain',mjs:'text/javascript',css:'text/css',html:'text/html',xml:'application/xml'};
+ const type={txt:'text/plain',mjs:'text/javascript',css:'text/css',html:'text/html',xml:'application/xml',webmanifest:'application/manifest+json'};
  headers['Content-Type']=type[path.split('.').at(-1)]+'; charset=utf-8';
+ if(path==='/wordlist.txt'&&url.searchParams.has('v'))headers['Cache-Control']='public, max-age=604800';
  let body=assets[path];
  if(path==='/index.html'){
   if(privatePage)headers['Cache-Control']='private, no-store';

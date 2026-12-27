@@ -1,7 +1,8 @@
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 const assets={};
 for(const name of [
- 'index.html','roll.mjs','rules.mjs','board.mjs','dice.mjs','word-worker.mjs','history.mjs','records.mjs',
+ 'index.html','manifest.webmanifest','roll.mjs','rules.mjs','board.mjs','dice.mjs','word-worker.mjs','history.mjs','records.mjs',
  'panel.mjs','share.mjs','definitions.mjs','challenge.mjs','comparison.mjs',
  'import.mjs','editor.mjs','photo-reader.mjs','photo-worker.mjs','photo-resolver.mjs','history.css'
 ])assets['/'+name]=await readFile('dist/'+name,'utf8');
@@ -10,13 +11,15 @@ if(home.protocol!=='https:'||home.username||home.password||home.pathname!=='/'||
  throw new Error('QLESS_HOME must be an HTTPS origin');
 assets['/index.html']=assets['/index.html'].replace('</head>',`<meta name="qless-home" content="${home.origin}"></head>`);
 const images={};
-for(const name of ['home','challenge','together']){
+for(const name of ['home','challenge','together','icon-180','icon-192','icon-512']){
  const path='/images/'+name+'.png';
  images[path]=await readFile('dist'+path,'base64');
 }
 assets['/robots.txt']='User-agent: *\nDisallow: /api/\nSitemap: '+home.origin+'/sitemap.xml\n';
 assets['/sitemap.xml']='<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+home.href+'</loc></url></urlset>';
 assets['/wordlist.txt']=await readFile(process.env.QLESS_WORDLIST||'examples/wordlist.txt','utf8');
+const digest=createHash('sha256').update(assets['/wordlist.txt']).digest('hex');
+assets['/word-worker.mjs']=assets['/word-worker.mjs'].replace("'wordlist.txt'","'wordlist.txt?v="+digest.slice(0,16)+"'");
 const shared=['rules','board','dice'].map(name=>assets['/'+name+'.mjs']).join('\n');
 const source=(shared+'\n'+await readFile('worker/api.mjs','utf8')).replace(/^import .*\.mjs.*;\n/gm,'').replace(/^export /gm,'');
 const worker=source+'\nconst assets='+JSON.stringify(assets)+';\nconst images='+JSON.stringify(images)

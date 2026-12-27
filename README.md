@@ -69,7 +69,7 @@ Tap a record to see the board and share its image or issue a challenge. Ties ope
 - `dist/comparison.mjs`: read-only challenge boards and word inspection.
 - `dist/word-worker.mjs`: browser dictionary checks off the UI thread.
 - `dist/definitions.mjs`: optional definition lookup and in-memory cache.
-- `worker/discovery.mjs` serves index metadata and read-only share cards. Run `node tools/render-images.cjs` with the browser dependencies to rebuild the checked-in artwork.
+- `worker/discovery.mjs` serves index metadata, install assets and read-only share cards. Run `node tools/render-images.cjs` with the browser dependencies to rebuild the checked-in artwork.
 - `worker/api.mjs`: room state, player presence, versioned tile moves, game history and challenge APIs.
 - `drizzle/`: migrations for rooms and saved solutions. Apply pending migrations in order through `0008_challenge_completions.sql` before serving the updated Worker against an existing database.
 
