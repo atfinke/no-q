@@ -8,10 +8,6 @@ export async function writeMetric(db,mode,{id,started,rev,...fields}){
   WHERE excluded.rev>qmetrics.rev AND excluded.started=qmetrics.started`)
   .bind(mode,id,started,rev,JSON.stringify({v:1,dictionary,...fields})).run();
 }
-export function pruneMetrics(db){
- return db.prepare(`DELETE FROM qmetrics WHERE (mode,id) IN
-  (SELECT mode,id FROM qmetrics WHERE started<? ORDER BY started LIMIT 2000)`).bind(Date.now()-90*DAY).run();
-}
 function validate(row,now){
  const integer=(n,max=1000000)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
  if(!row||!hex(row.id,32)||!hex(row.profile,32)||!integer(row.started,now+300000)||row.started<now-8*DAY||

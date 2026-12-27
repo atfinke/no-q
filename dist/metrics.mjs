@@ -20,7 +20,8 @@ export function playMetrics(storage,url,replace,post){
  }
  try{state=JSON.parse(storage?.getItem(key))||{}}catch{}
  const now=Date.now();
- if(!(state.expires>now&&/^[0-9a-f]{32}$/.test(state.profile)))state={profile:random(),expires:now+90*DAY};
+ // Respect any expiration already issued by an older build.
+ if((state.expires!=null&&state.expires<=now)||!/^[0-9a-f]{32}$/.test(state.profile))state={profile:random()};
  const queue=Array.isArray(state.queue)?state.queue.filter(r=>r?.started>now-7*DAY).slice(-8):[];
  current=state.current?.started>now-7*DAY?state.current:null;
  function save(){
