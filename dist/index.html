@@ -393,7 +393,7 @@ h1{display:flex;align-items:center;gap:.24em;margin:0;font-size:1.35rem;font-wei
 .game-time .icon{width:15px;height:15px;color:var(--muted)}
 .game-thumb,.game-board{display:block;width:100%;border-radius:13px;background-color:var(--desk)}
 .game-thumb{width:22%;max-width:84px;border-radius:10px}
-#history-device{font-size:.8rem;margin-top:14px;color:var(--muted)}
+#history-device,#play-notice{font-size:.8rem;margin-top:14px;color:var(--muted)}
 #history-more,#history-retry{margin-top:12px;border:1px solid #50685b}
 #history-back{margin-left:-12px;color:var(--mint);padding:0 12px;gap:3px}
 #history-back .icon{width:17px;height:17px;stroke-width:2.3}
@@ -517,6 +517,7 @@ body:has(#review[open][data-review-state=solved]) #table .die{visibility:hidden}
   <button class="panel-action" id="history-retry" hidden>Try Again</button>
   <button class="panel-action" id="history-more" hidden>More Games</button>
   <p id="history-device"></p>
+  <p id="play-notice">No Q measures play, solves and return visits for private game statistics. A random browser ID and play summaries expire after 90 days. Saved games and challenges stay in your history.</p>
   </div>
  </div>
  <div class="panel-body" id="history-detail" hidden></div>
@@ -581,6 +582,7 @@ const $=id=>document.getElementById(id), table=$('table');
 $('rooms').oncancel=e=>{e.preventDefault();dismissPanel($('rooms'))};
 // WebKit can start selection on a moving face during a long press.
 table.addEventListener('selectstart',event=>event.preventDefault());
+import {playMetrics} from './metrics.mjs';
 import {createChallenges} from './challenge.mjs';
 import {restoreChallengeDice} from './dice.mjs';
 import {highlights} from './records.mjs';
@@ -591,6 +593,12 @@ import {boardImage,createArchive,deviceId,newId,setupHistory} from './history.mj
 import {drawGrid,openShare,timeLabel} from './share.mjs';
 let storage,device;
 try{device=deviceId(localStorage);storage=localStorage}catch{device=newId()}
+const stats=playMetrics(storage,new URL(location.href),url=>history.replaceState(history.state,'',url),
+ rows=>fetch('/api/play',{method:'POST',keepalive:true,credentials:'omit',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({v:1,rows})}));
+window.addEventListener('online',stats.flush);
+window.addEventListener('pagehide',stats.checkpoint);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stats.checkpoint()});
 const headers={'Content-Type':'application/json','X-Qless-Device':device};
 const archive=createArchive(storage,async body=>{
  const response=await fetch('/api/history',{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
@@ -685,6 +693,7 @@ function localDrop(i,x,y,velocity=null){
  // Reduced motion finishes synchronously and draws from the model. Retain
  // the actual starting pose for spring motion, then commit before landing.
  elements[i]._render??=[dice[i].x,dice[i].y,0,0,0];
+ if(!challengeCode&&(target[0]!==dice[i].x||target[1]!==dice[i].y))stats.move(gameId,dice);
  [dice[i].x,dice[i].y]=target;
  landDie(i,target,velocity);
  elements[i].setAttribute('aria-label',describeDie(i));
@@ -1027,7 +1036,7 @@ async function release(e){
 }
 table.onpointerup=e=>{release(e);if(e.pointerType!=='touch')presence(e,true)};
 table.onpointercancel=release;table.onlostpointercapture=release;table.onpointerleave=e=>presence(e,false);
-$('roll').onclick=()=>{if(rolling||active.size)return;if(roomState){act({op:'roll',round:roomState.round,board:spread(roll())}).catch(()=>{});return}animateRoll()};
+$('roll').onclick=()=>{if(rolling||active.size)return;if(roomState){act({op:'roll',round:roomState.round,board:spread(roll())}).catch(()=>{});return}stats.reroll(gameId);animateRoll()};
 let confettiFrame=0;
 function boardConfetti(w,h,colors,r=Math.random){
  // Two small fans. Scale launch speed with gravity so the arc fits the board.
@@ -1135,6 +1144,7 @@ function finishSolo(signature,at){
   else{
    const board=dice.map(d=>({...d})),id=gameId;
    const saved=archive.record(id,board,at,duration);
+   stats.solve(id,wordsOnBoard(board).words.map(w=>w.word),clockOn?duration:null);
    if($('history-dialog').open)refreshHistory();
    // A slow or unavailable history service must never delay the solve.
    best=saved.then(()=>archive.all(false)).catch(()=>[]).then(games=>highlights(games,id,board,at,duration,clockOn)[0]);
@@ -1162,6 +1172,7 @@ async function autoCheckSolo(at=Date.now()){
   finishSolo(signature,settledAt);
  }catch{
   if(run===autoRun){
+   if(!challengeCode)stats.validationError(gameId);
    retryCheck=run;
    msg('Word list unavailable. Reconnect or use Word Check to retry.');
    if($('history-dialog').open)refreshHistory();
@@ -1363,6 +1374,7 @@ async function checkWords(){
  if(active.size||rolling||overlap||Object.keys(roomState?.locks??{}).length){
   reviewState('moving','Dice are moving','',true);return;
  }
+ if(!roomState&&!challengeCode)stats.check(gameId);
  function showShortRuns(){
   if(!shortRuns.length)return;
   const li=document.createElement('li'),group=document.createElement('span');
@@ -1908,7 +1920,11 @@ async function openRoom(join,resume=null){
     if(e.status===401||e.status===404){forgetRoom(code);retrySeat=null;if(attempt===roomAttempt){roomPending=false;return openRoom(true)}return}
     throw e;
    }
-  }else r=await api(join?{op:'join',code,name}:{op:'create',gameId,name,board:copy().dice,startedAt:clockStart,solvedAt:clockEnd,wins:[...soloWins].slice(-240)});
+  }else{
+   stats.checkpoint();
+   r=await api(join?{op:'join',code,name,profile:stats.profile}:
+    {op:'create',gameId,name,profile:stats.profile,board:copy().dice,startedAt:clockStart,solvedAt:clockEnd,wins:[...soloWins].slice(-240)});
+  }
   if(attempt!==roomAttempt){
    api({op:'leave',code:r.code,token:r.token}).catch(()=>{});
    return;

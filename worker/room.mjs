@@ -1,4 +1,5 @@
 import {random,hex,validBoard,fitBoard,cursorOf,validCoord,solution,DAY} from './api.mjs';
+import {writeMetric,sharedRound} from './metrics.mjs';
 import {closest} from '../dist/board.mjs';
 import {validatedWins,arrangementKey} from '../dist/rules.mjs';
 import {isSolved} from '../dist/server/lexicon.mjs';
@@ -26,6 +27,9 @@ export class RoomSession{
   this.store.write(next);
   this.state=next;
  }
+ metric(mode,row){
+  if(row)this.store.wait(writeMetric(this.db,mode,row).catch(()=>console.warn('play_metric_failed')));
+ }
  async sender(id){
   if(this.state)return this.state.expires>Date.now()?{name:this.state.seats.find(p=>p.id===id)?.name}:null;
   return null;
@@ -42,7 +46,7 @@ export class RoomSession{
    const wins=Array.isArray(a.wins)?validatedWins(board,a.wins.slice(-32),isSolved):[];
    s={code:a.code,expires:now+DAY,v:0,board,round:start,startedAt:start,gameId:hex(a.gameId,32)?a.gameId:random(),
     solvedAt:wins.length?(Number.isSafeInteger(a.solvedAt)&&a.solvedAt>=start&&a.solvedAt<=now?a.solvedAt:now):null,
-    wins,seats:[],deliveries:[]};
+    wins,seats:[],deliveries:[],roomStats:{id:random(),started:now,rev:1,filled:false,resumes:0}};
   }
   if(!s||s.code!==a.code||s.expires<=now)return expired();
   const next={...s,seats:s.seats.slice()};
@@ -54,7 +58,7 @@ export class RoomSession{
     next.seats=next.seats.filter(p=>p!==free);
    }
    const slot=[...'01234567'].find(i=>!next.seats.some(p=>p.id.startsWith(i)));
-   player={id:slot+random().slice(0,11),token:random(),name:nameOf(a.name),device,seen:now};
+   player={profile:hex(a.profile,32)?a.profile:random(),id:slot+random().slice(0,11),token:random(),name:nameOf(a.name),device,seen:now};
    next.seats.push(player);
   }else{
    player=s.seats.find(p=>p.token===a.token);
@@ -67,11 +71,13 @@ export class RoomSession{
     return {left:true};
    }
    if(a.op!=='resume')return failure(400,'Invalid action.');
+   if(next.roomStats)next.roomStats={...next.roomStats,rev:next.roomStats.rev+1,resumes:next.roomStats.resumes+1};
    next.seats=next.seats.map(p=>p===player?{...p,seen:now}:p);
   }
   if(a.op==='create')this.capture(next,[player]);
   const first=!this.state;
   this.save(next);
+  if(first||a.op==='resume')this.metric('room',next.roomStats);
   if(first)this.store.schedule(next.deliveries.length?now+30000:next.expires);
   this.flush();
   return {...this.snapshot(),id:player.id,...(a.op==='resume'?{}:{token:player.token})};
@@ -86,6 +92,12 @@ export class RoomSession{
   this.peers.set(id,peer);
   this.attach(peer);
   old?.ws.close(4001,'Seat reconnected');
+  const report=this.state.roomStats;
+  if(report&&!report.filled&&this.peers.size>=2){
+   const roomStats={...report,rev:report.rev+1,filled:true};
+   this.save({...this.state,roomStats});
+   this.metric('room',roomStats);
+  }
   this.settle();
   this.flush();
  }
@@ -172,6 +184,7 @@ export class RoomSession{
    return this.flush();
   }
   if(this.state.expires>Date.now())return this.store.schedule(this.state.expires);
+  this.metric('together',this.state.roundStats);
   for(const p of this.peers.values())p.ws.close(4004,'Expired');
   this.peers.clear();this.state=null;
   return this.store.clear();
@@ -239,9 +252,11 @@ export class RoomSession{
   const players=next.seats.filter(s=>this.peers.has(s.id));
   next.needsCheck=!!Object.keys(this.locks()).length;
   if(!next.needsCheck)this.capture(next,players);
+  const roll=sharedRound(this.state,next,players,p?.id);
   next.v++;
   const firstPending=!this.state.deliveries.length&&next.deliveries.length;
   this.save(next);
+  this.metric('together',roll);
   if(firstPending)this.store.schedule(Date.now()+30000);
   this.broadcast(p,seq);
   this.flush();

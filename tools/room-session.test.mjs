@@ -50,7 +50,8 @@ test('last release commits a win and ambiguous D1 acknowledgement survives evict
  const f=await setup(t),{a,b,db}=f;
  const prepare=db.prepare;let attempts=0;
  db.prepare=sql=>({bind:(...args)=>({run:async()=>{
-  attempts++;await prepare(sql).bind(...args).run();throw Error('simulated lost response');
+  if(sql.includes('qsolutions'))attempts++;
+  await prepare(sql).bind(...args).run();throw Error('simulated lost response');
  }})});
  b.send('grab',{i:0});a.send('grab');
  assert.equal(a.send('drop',{x:5,y:4}).wins.length,0);

@@ -2,8 +2,10 @@ import {DurableObject} from 'cloudflare:workers';
 import {handle,socketSeat} from './handler.mjs';
 import {RoomSession} from './room.mjs';
 
-export default {fetch(req,env,ctx){
- return handle(req,env,ctx.exports.Room,r=>env.ASSETS.fetch(r));
+import {pruneMetrics} from './metrics.mjs';
+
+export default {scheduled:(_,env)=>pruneMetrics(env.DB),fetch(req,env,ctx){
+ return handle(req,env,ctx.exports.Room,r=>env.ASSETS.fetch(r),promise=>ctx.waitUntil(promise));
 }};
 
 export class Room extends DurableObject{
