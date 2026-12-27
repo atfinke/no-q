@@ -116,6 +116,8 @@ test('independent profiles share times, read alerts and prefetch authorized comp
  await c.reload();await c.waitForSelector('.player-board');
  assert.equal((await times(c))[0],'');
  await c.screenshot({path:'.qa/compare-desktop.png'});
+ // A previously muted browser should still get the dot after upgrading.
+ await a.evaluate(()=>localStorage.setItem('qless-alerts','off'));
  await a.reload();await a.waitForSelector('#history-open[data-alert]');
  assert.equal(await a.getAttribute('#history-open','data-alert'),'');
  assert.equal(await a.locator('#history-open').evaluate(el=>getComputedStyle(el,'::after').content),'""');
@@ -124,6 +126,8 @@ test('independent profiles share times, read alerts and prefetch authorized comp
  assert.equal(await a.locator('#history-challenges').evaluate(el=>getComputedStyle(el,'::after').display),'none');
  assert.equal(await a.locator('.recent-row .game-time').count(),0);
  assert.equal(await a.locator('#challenge-alert').count(),0);
+ assert.equal(await a.locator('#alert-toggle').count(),0);
+ await a.screenshot({path:'.qa/challenges-phone.png'});
  await a.locator('.recent-row').first().click();await a.waitForSelector('.player-board');
  await a.waitForFunction(()=>document.querySelectorAll('.player-board').length===3);
  assert.deepEqual(a.requestsSeen.sort(),['skate','snowball']);
@@ -133,8 +137,11 @@ test('independent profiles share times, read alerts and prefetch authorized comp
  assert.equal(a.requestsSeen.length,2);
  await a.click('#challenge-back');await a.waitForSelector('#challenge-done');
  assert.equal(await a.locator('#challenge-dialog .panel-head .game-time').count(),0);
- await a.click('#challenge-done');await a.click('#history-challenges');await a.waitForSelector('#alert-toggle');
- await a.click('#alert-toggle');assert.equal(await a.getAttribute('#history-open','data-alert'),null);
+ // Let the read receipts for both guests clear the toolbar dot.
+ await a.locator('.compare-board').nth(1).click();await a.waitForSelector('.board-words p');
+ await a.click('#challenge-back');await a.waitForSelector('#challenge-done');
+ await a.waitForSelector('#history-open:not([data-alert])',{state:'attached'});
+ await a.click('#challenge-done');await a.click('#history-challenges');
  await a.click('#history-done');await a.click('#clock-toggle');await a.goto(url);await a.waitForSelector('.player-board');
  assert.deepEqual(await times(a),['','','']);
  await b.goto(base);await b.click('#history-open');await b.click('#history-games');await b.waitForSelector('#history-status:not(:empty)');

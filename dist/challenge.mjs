@@ -89,20 +89,20 @@ export function createChallenges(headers,storage,clockVisible){
   try{storage?.setItem(key,value)}catch{}
  }
  // The toolbar dot follows the same read receipts as the comparison.
- let muted=saved('qless-alerts')==='off',alertVersion=0,alertTimer,latest;
+ let alertVersion=0,alertTimer,latest;
  function displayAlert(alert){
   const history=$('history-open');
-  latest=muted?null:alert?.code;
+  latest=alert?.code;
   history.toggleAttribute('data-alert',!!latest);
   history.setAttribute('aria-label',latest?'Game History, new challenge results':'Game History');
  }
  function scheduleAlerts(){
   clearTimeout(alertTimer);
-  if(!muted&&!document.hidden)alertTimer=setTimeout(refreshAlerts,60000);
+  if(!document.hidden)alertTimer=setTimeout(refreshAlerts,60000);
  }
  async function refreshAlerts(){
   clearTimeout(alertTimer);
-  if(muted||document.hidden)return;
+  if(document.hidden)return;
   const version=++alertVersion;
   try{
    const result=await request({op:'list',alerts:'only'});
@@ -520,18 +520,7 @@ export function createChallenges(headers,storage,clockVisible){
   const more=button('challenge-more','More Challenges',load);
   more.hidden=true;
   status.setAttribute('role','status');
-  const toggle=button('alert-toggle','',()=>{
-   muted=!muted;
-   remember('qless-alerts',muted?'off':'on');
-   updateToggle();
-   if(muted)displayAlert(null);
-   refreshAlerts();
-  });
-  function updateToggle(){
-   toggle.textContent=muted?'Enable challenge alerts':'Mute challenge alerts';
-  }
-  updateToggle();
-  root.replaceChildren(list,status,more,toggle);
+  root.replaceChildren(list,status,more);
   laterUnread=false;updateIndicator();
   const update=change=>root.hidden?change():fitPanel($('history-dialog'),change);
   async function load(){
@@ -543,7 +532,7 @@ export function createChallenges(headers,storage,clockVisible){
    },180);
    try{
     const version=++alertVersion;
-    const result=await request({op:'list',offset,alerts:!muted,first});
+    const result=await request({op:'list',offset,alerts:true,first});
     if(id!==feed)return;
     if(version===alertVersion)displayAlert(result.alert);
     update(()=>{

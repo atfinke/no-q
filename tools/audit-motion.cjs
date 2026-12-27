@@ -232,7 +232,7 @@ async function challenge(){
    if(k===94)await click('#challenge-done');
   });
   if(width===390)await run('alerts',58,async f=>{
-   const s={1:'#history-challenges',24:'#alert-toggle',39:'#history-done'}[f];if(s)await click(s);
+   const s={1:'#history-games',24:'#history-challenges',39:'#history-done'}[f];if(s)await click(s);
   });
   await p.close();
  }
