@@ -17,7 +17,7 @@ export function budget(apps){
  return Object.fromEntries(Object.entries(limits).map(([k,limit])=>{
   const used=totals[k],fraction=used/limit;
   return [k,{used,limit,percent:Math.round(fraction*1000)/10,
-   status:fraction>=1?'exhausted':fraction>=.85?'critical':fraction>=.7?'warning':'ok'}];
+   status:fraction>=1?'exhausted':fraction>=.8?'warning':'ok'}];
  }));
 }
 if(import.meta.main){

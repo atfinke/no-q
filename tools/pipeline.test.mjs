@@ -24,7 +24,7 @@ test('the release workflow requires checks, serializes trusted main pushes and s
   'node_modules/.bin/cf deploy --prebuilt --dry-run',
   `node_modules/.bin/cf d1 get "$QLESS_DATABASE_ID" | jq -e '(.result // .).name == "no-q"'`,
   'node_modules/.bin/cf d1 migrations apply "$QLESS_DATABASE_ID" --dir drizzle',
-  'node_modules/.bin/cf deploy --prebuilt'
+  'node_modules/.bin/cf deploy --prebuilt --tag "${GITHUB_SHA:0:10}" "${flags[@]}"'
  ]);
  // Execute exactly the checked commands under fail-fast shell semantics.
  // PATH contains only test doubles and the fixture has no credentials.
@@ -37,11 +37,11 @@ test('the release workflow requires checks, serializes trusted main pushes and s
  writeFileSync(cwd+'/jq','#!/bin/sh\n[ "$FAIL" != "wrong database" ]\n',{mode:0o700});
  for(const [i,fail] of ['test','run build:production','deploy --prebuilt --dry-run','wrong database','d1 migrations apply fake --dir drizzle','none'].entries()){
   const LOG=cwd+'/log'+i;
-  const result=spawnSync('/bin/bash',['-euo','pipefail','-c',steps.join('\n')],{cwd,env:{PATH:cwd,LOG,FAIL:fail,QLESS_DATABASE_ID:'fake'}});
+  const result=spawnSync('/bin/bash',['-euo','pipefail','-c','flags=()\n'+steps.join('\n')],{cwd,env:{PATH:cwd,LOG,GITHUB_SHA:'abcde12345ffffffff',FAIL:fail,QLESS_DATABASE_ID:'fake'}});
   assert.equal(result.status===0,fail==='none');
   const invocations=readFileSync(LOG,'utf8').trim().split('\n');
   assert.equal(invocations.length,i+1);
-  assert.equal(invocations.includes('deploy --prebuilt'),fail==='none');
+  assert.equal(invocations.includes('deploy --prebuilt --tag abcde12345'),fail==='none');
  }
 });
 test('development and production pin the same full dictionary including the notices',()=>{
