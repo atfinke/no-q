@@ -241,7 +241,7 @@ async function listChallenges(db,device,offset,alerts,first){
  if(more)return json({challenges,more,laterUnread:!!results[0].later_unread,...extra});
  return json({challenges,more,...extra});
 }
-export async function challengeApi(req,db,isSolved=()=>false){
+export async function challengeApi(req,db,isSolved=()=>false,wait=()=>{}){
  const a=await readAction(req);
  if(a instanceof Response)return a;
  const device=await deviceId(req);
@@ -282,7 +282,7 @@ export async function challengeApi(req,db,isSolved=()=>false){
  if(op==='preview'||op==='open'){
   const preview={name:host.name,...sharedTime(original),startedAt,solved};
   if(op==='preview')return json(preview);
-  if(!owner&&!attempt)await query('INSERT OR IGNORE INTO qchallenge_views (device,code) VALUES (?,?)',device,code).run();
+  if(!owner&&!attempt)await query('INSERT OR IGNORE INTO qchallenge_views (device,code,opened_at) VALUES (?,?,?)',device,code,now).run();
   const count=solved?(await query('SELECT 1+COUNT(*) AS n FROM qattempts WHERE code=? AND detail IS NOT NULL',code).first()).n:null;
   return json({...preview,createdAt:original.solvedAt,count});
  }
@@ -323,6 +323,10 @@ export async function challengeApi(req,db,isSolved=()=>false){
    SELECT ?,?,value FROM json_each(?)
   `,device,code,JSON.stringify([...ids])).run();
   return json({seen:true});
+ }
+ if(op==='compare'&&!owner&&!offset){
+  wait(query('UPDATE qattempts SET compared_at=? WHERE code=? AND device=? AND compared_at IS NULL',now,code,device)
+   .run().catch(()=>console.warn('comparison_metric_failed')));
  }
  // Keep the creator and this device visible even on widely shared links.
  const skip=op==='compare'?offset:0;

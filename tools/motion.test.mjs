@@ -183,6 +183,7 @@ test('synchronous landing reads the new cell without losing the original pose',a
  const dice=[{id:0,letter:'A',x:0,y:0},{id:1,letter:'B',x:60,y:0}];
  const elements=[{setAttribute(){}}];
  const drop=new Function('closest','dice','elements','landDie',`
+  const challengeCode=null,gameId='mock',stats={move(){}};
   function describeDie(){} function layout(){} function save(){}
   `+code+'return localDrop;')(closest,dice,elements,(i,target)=>{
    assert.deepEqual([dice[i].x,dice[i].y],target);

@@ -9,10 +9,10 @@ function schema(db){
  }
 }
 
-test('fresh D1 contains only empty history and challenge tables',()=>{
+test('fresh D1 contains empty history, challenge and metrics tables',()=>{
  const db=new DatabaseSync(':memory:');schema(db);
  const tables=db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").all().map(t=>t.name);
- assert.deepEqual(tables,['qattempts','qchallenge_reads','qchallenge_views','qchallenges','qcompletions','qsolutions']);
+ assert.deepEqual(tables,['qattempts','qchallenge_reads','qchallenge_views','qchallenges','qcompletions','qmetrics','qsolutions']);
  for(const table of tables)assert.equal(db.prepare('SELECT count(*) n FROM '+table).get().n,0);
  db.close();
 });
@@ -35,8 +35,8 @@ test('acceptance totals count a shared layout once, deduplicate opens and omit p
  const db=new DatabaseSync(':memory:');schema(db);
  db.exec(`
   INSERT INTO qchallenges VALUES('private','owner','Secret','{}');
-  INSERT INTO qchallenge_views VALUES('alice','private');
-  INSERT INTO qattempts VALUES('private','alice','Alice',2,'{"elapsedMs":56789}',0,'board');
+  INSERT INTO qchallenge_views VALUES('alice','private',NULL);
+  INSERT INTO qattempts VALUES('private','alice','Alice',2,'{"elapsedMs":56789}',0,'board',NULL);
   INSERT INTO qsolutions VALUES('alice','game','layout','WORDS',999,'{"elapsedMs":500}','["Secret"]'),
    ('bob','game','layout','WORDS',999,'{"elapsedMs":500}','["Secret"]');
  `);

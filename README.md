@@ -61,6 +61,10 @@ Tap a record to see the board and share its image or issue a challenge. Ties ope
 - **Save Board** requires 12 separate cells, a possible roll, connected words of three or more letters, and a dictionary match for every word. The server checks again. Closing before saving leaves the current game alone.
 - The browser reads the photo locally in a worker. There is no external recognition API or fee. Only the confirmed layout and game data are sent to the history service. The photo and its metadata are never uploaded or saved by the game. Creating a challenge is a separate action.
 
+## Private statistics
+
+The [operator report](tools/stats.mjs) runs locally using an authorized D1 query function. It is outside the deployed files. There is no public reporting endpoint. See [how play is measured](docs/cloudflare.md#play-statistics) for counts, storage and limitations.
+
 ## Layout
 
 - `dist/index.html`: responsive board, word-check UI, and multiplayer client.

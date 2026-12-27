@@ -1,6 +1,7 @@
 import {challengeApi,historyApi,readAction,deviceId,error,json,hex,random} from './api.mjs';
 import {html,home} from '../dist/server/config.mjs';
 import {isSolved} from '../dist/server/lexicon.mjs';
+import {collect} from './metrics.mjs';
 import {metadata} from './discovery.mjs';
 
 export function socketSeat(req){
@@ -11,11 +12,12 @@ export function socketSeat(req){
    ||!/^seat\.[0-9a-f]{32}$/.test(protocols[1]))return null;
  return {code,token:protocols[1].slice(5)};
 }
-export async function handle(req,env,rooms,asset){
+export async function handle(req,env,rooms,asset,wait){
  const url=new URL(req.url),path=url.pathname;
  try{
+  if(path==='/api/play')return await collect(req,env);
   if(path==='/api/history')return await historyApi(req,env.DB,isSolved);
-  if(path==='/api/challenge')return await challengeApi(req,env.DB,isSolved);
+  if(path==='/api/challenge')return await challengeApi(req,env.DB,isSolved,wait);
   if(path==='/api/socket'){
    const seat=socketSeat(req);
    if(!seat)return error('Invalid connection.',403);
@@ -46,7 +48,7 @@ export async function handle(req,env,rooms,asset){
   const tags=await metadata(url,privatePage,env.DB,home,rooms);
   return new Response(html.replace('<!-- page metadata -->',()=>tags),{headers});
  }catch{
-  console.error(JSON.stringify({event:'request_failed',route:['/api/history','/api/challenge','/api/socket','/api/room'].includes(path)?path:'page'}));
+  console.error(JSON.stringify({event:'request_failed',route:['/api/play','/api/history','/api/challenge','/api/socket','/api/room'].includes(path)?path:'page'}));
   return error('Temporarily unavailable. Try again.',503);
  }
 }
