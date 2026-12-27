@@ -16,6 +16,8 @@ function validate(row,now){
  const {id,profile,started,rev,moves,checks,validationErrors,layouts,source,letters}=row;
  const metric={id,profile,started,rev,moves,checks,validationErrors,layouts,source:sources.includes(source)?source:null,
   rerolled:row.rerolled===true,...difficulty([...letters].map(letter=>({letter})))};
+ // Older summaries did not distinguish rejected boards from untested rolls.
+ if(typeof row.rejected==='boolean')metric.rejected=row.rejected;
  if(layouts){
   const {words,longest,crossings,firstMoves,elapsedMs}=row;
   if(!integer(words,8)||!words||!integer(longest,12)||longest<3||!integer(crossings,12)||!integer(firstMoves,moves))return null;
@@ -71,5 +73,8 @@ export function sharedRound(before,next,players,actor){
  }
  metric.rev++;
  next.roundStats=metric;
- if(!old||won||metric.peak>old.peak||old.profiles.length<metric.profiles.length)return metric;
+ // A second mover turns a spectator round into a collaboration. Publish that
+ // transition once, even if the room stays open and unsolved until expiry.
+ if(!old||won||metric.peak>old.peak||old.profiles.length<metric.profiles.length||
+  (old.contributors.length<2&&metric.contributors.length===2))return metric;
 }

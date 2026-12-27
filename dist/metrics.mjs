@@ -62,13 +62,18 @@ export function playMetrics(storage,url,replace,post){
   move(game,board){
    if(current?.game!==game){
     checkpoint();
-    current={id:random(),game,profile:state.profile,started:Date.now(),source,rev:0,moves:0,checks:0,validationErrors:0,
+    current={id:random(),game,profile:state.profile,started:Date.now(),source,rev:0,moves:0,checks:0,validationErrors:0,rejected:false,
      layouts:0,elapsedMs:null,rerolled:false,...difficulty(board)};
     source=null;
    }
    update(game,r=>r.moves++,current.moves===0);
   },
   check:game=>update(game,r=>r.checks++),
+  // One fully connected board with a non-word before the first solve.
+  // A dictionary outage says nothing about the player's solution.
+  reject(game){
+   if(current?.rejected===false&&!current.layouts)update(game,r=>r.rejected=true);
+  },
   validationError:game=>update(game,r=>r.validationErrors++),
   solve:(game,words,elapsedMs)=>update(game,r=>{
    if(!r.layouts)Object.assign(r,shape(words),{elapsedMs,firstMoves:r.moves});
