@@ -36,7 +36,7 @@ function timeOption(label,checked){
 export function createChallenges(headers,storage,clockVisible){
  const dialog=$('challenge-dialog'),body=$('challenge-body'),back=$('challenge-back');
  back.append(icon('history-back'));
- let run=0,landing=false,poll,returnTo,feed=0,stopTracking;
+ let run=0,landing=false,poll,returnTo,feed=0,stopTracking,preload;
  let attemptStart;
  const pending=new Map();
  const dismiss=()=>landing?dialog.close():dismissPanel(dialog);
@@ -45,6 +45,7 @@ export function createChallenges(headers,storage,clockVisible){
  dialog.onclose=()=>{
   dialog.classList.remove('leaving');
   ++run;clearTimeout(poll);stopTracking?.();
+  preload?.cancel();preload=null;
   returnTo=back.onclick=null;
   body.replaceChildren();
   if(landing)location.replace('/');
@@ -405,6 +406,7 @@ export function createChallenges(headers,storage,clockVisible){
    }});
   }
   const content=comparison(solutions,clockVisible(),expand,alternate,previous);
+  preload=content.preload;
   let count=solutions.length;
   const current=show('Compare Boards',[content],{view:'boards',count});
   if(scroll!=null)dialog.scrollTop=scroll;

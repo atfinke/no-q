@@ -1,6 +1,34 @@
 // Word Check is authoritative locally. This lookup only supplies optional text.
 const cache=new Map();
 
+// Comparison words are already validated. Keep speculative work small even
+// on a long thread. A selected word skips the queue via definitionFor and
+// shares any in-flight lookup. Dropping a view cancels only queued work.
+export function comparisonPreloader(){
+ const queue=new Set();
+ let active=0;
+ function pump(){
+  while(active<3&&queue.size){
+   const word=queue.values().next().value;
+   queue.delete(word);
+   active++;
+   definitionFor(word).finally(()=>{active--;pump()});
+  }
+ }
+ function add(players){
+  for(const player of players){
+   for(const word of player.words){
+    const key=word.toLowerCase();
+    if(!cache.has(key))queue.add(key);
+    if(queue.size>=36)break;
+   }
+   if(queue.size>=36)break;
+  }
+  pump();
+ }
+ return {add,cancel:()=>queue.clear()};
+}
+
 // Use a complete first sense in the summary. Word Check keeps the extra context.
 export function resultDefinition(text){
  const first=text.split(/(?<=[.!?])\s+(?=[A-Z])/)[0];

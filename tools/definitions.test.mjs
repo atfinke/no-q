@@ -94,3 +94,35 @@ test('moving a die while validation is pending cancels the stale lookup',async t
  await Promise.resolve();
  assert.equal(fetch.mock.callCount(),0);
 });
+
+test('revealed boards prefetch in display order, deduplicate and bound background work',async t=>{
+ const {comparisonPreloader}=await import('../dist/definitions.mjs');
+ const requests=[],waiters=[];
+ let active=0,peak=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  requests.push(url.split('/').at(-1));
+  peak=Math.max(peak,++active);
+  const pending=Promise.withResolvers();
+  waiters.push(pending);
+  await pending.promise;
+  active--;
+  return new Response(null,{status:404});
+ });
+ const loader=comparisonPreloader();
+ assert.equal(requests.length,0);
+ loader.add([{words:['Snow','snow','Snowball']},{words:['SNOW','SKATE','TAIL']}]);
+ const selected=definitionFor('SKATE');
+ assert.deepEqual(requests,['snow','snowball','skate']);
+ waiters.splice(0).forEach(w=>w.resolve());
+ await selected;
+ await new Promise(resolve=>setImmediate(resolve));
+ loader.add([{words:['TAIL','snow','MAIL','MAIL']}]);
+ assert.deepEqual(requests,['snow','snowball','skate','tail','mail']);
+ loader.add([{words:Array.from({length:200},(_,i)=>'more'+String.fromCharCode(97+i%26,97+Math.floor(i/26)))}]);
+ while(waiters.length){
+  waiters.splice(0).forEach(w=>w.resolve());
+  await new Promise(resolve=>setImmediate(resolve));
+ }
+ assert.equal(peak,3);
+ assert.equal(requests.length,41);
+});

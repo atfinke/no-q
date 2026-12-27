@@ -77,7 +77,7 @@ test('offline validation or save retries without reopening Records',{timeout:300
  }
 });
 
-test('independent profiles share times and read alerts',{timeout:30000},async()=>{
+test('independent profiles share times, read alerts and prefetch authorized comparisons',{timeout:30000},async()=>{
  const errors=[];
  const ctx=async (i,width)=>{
   const page=await browser.newPage({viewport:{width,height:800},isMobile:width<=400,hasTouch:width<=400,reducedMotion:'reduce'});
@@ -126,9 +126,11 @@ test('independent profiles share times and read alerts',{timeout:30000},async()=
  assert.equal(await a.locator('#challenge-alert').count(),0);
  await a.locator('.recent-row').first().click();await a.waitForSelector('.player-board');
  await a.waitForFunction(()=>document.querySelectorAll('.player-board').length===3);
+ assert.deepEqual(a.requestsSeen.sort(),['skate','snowball']);
  await a.screenshot({path:'.qa/compare-host.png'});
  await a.locator('.compare-board').nth(2).click();await a.waitForSelector('.board-words p');
  assert.equal(await a.locator('#challenge-dialog .panel-head .game-time').count(),0);
+ assert.equal(a.requestsSeen.length,2);
  await a.click('#challenge-back');await a.waitForSelector('#challenge-done');
  assert.equal(await a.locator('#challenge-dialog .panel-head .game-time').count(),0);
  await a.click('#challenge-done');await a.click('#history-challenges');await a.waitForSelector('#alert-toggle');

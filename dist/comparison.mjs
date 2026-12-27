@@ -1,7 +1,7 @@
 import {cell} from './board.mjs';
 import {wordsOnBoard} from './rules.mjs';
 import {boardImage,appendSolveTime} from './history.mjs';
-import {definitionFor,resultDefinition} from './definitions.mjs';
+import {comparisonPreloader,definitionFor,resultDefinition} from './definitions.mjs';
 
 const unique=words=>[...new Set(words)];
 const title=word=>word[0]+word.slice(1).toLowerCase();
@@ -101,12 +101,14 @@ export function comparisonGrid(players){
 export function comparison(solutions,clockOn,expand,alternate=false,list=el('div','comparison')){
  const people=participants(solutions,alternate);
  const cards=new Map([...list.children].map(card=>[card.dataset.boardId,card]));
+ const added=[];
  // A new arrival must not redraw or rescale the boards already on screen.
  const grid=list.grid??=comparisonGrid(people);
  list.id='challenge-compare';
  for(const [index,player] of people.entries()){
   let section=cards.get(player.boardId);
   if(!section){
+   added.push(player);
    section=el('section','player-board');
    const caption=el('div','player-caption');
    section.dataset.boardId=player.boardId;
@@ -128,5 +130,8 @@ export function comparison(solutions,clockOn,expand,alternate=false,list=el('div
   button.setAttribute('aria-label','View '+board+' and definitions');
   button.onclick=()=>expand(player,index);
  }
+ // Only newly revealed cards, in display order. No prefetch on a poll or
+ // on navigating back from a detail view.
+ if(added.length)(list.preload??=comparisonPreloader()).add(added);
  return list;
 }
