@@ -77,7 +77,7 @@ test('offline validation or save retries without reopening Records',{timeout:300
  }
 });
 
-test('independent profiles respect time preferences',{timeout:30000},async()=>{
+test('independent profiles share times and read alerts',{timeout:30000},async()=>{
  const errors=[];
  const ctx=async (i,width)=>{
   const page=await browser.newPage({viewport:{width,height:800},isMobile:width<=400,hasTouch:width<=400,reducedMotion:'reduce'});
@@ -116,7 +116,24 @@ test('independent profiles respect time preferences',{timeout:30000},async()=>{
  await c.reload();await c.waitForSelector('.player-board');
  assert.equal((await times(c))[0],'');
  await c.screenshot({path:'.qa/compare-desktop.png'});
- await a.click('#clock-toggle');await a.goto(url);await a.waitForSelector('.player-board');
+ await a.reload();await a.waitForSelector('#history-open[data-alert]');
+ assert.equal(await a.getAttribute('#history-open','data-alert'),'');
+ assert.equal(await a.locator('#history-open').evaluate(el=>getComputedStyle(el,'::after').content),'""');
+ await a.click('#history-open');await a.waitForSelector('.recent-row .new-boards');
+ assert.equal(await a.getAttribute('#history-challenges','aria-pressed'),'true');
+ assert.equal(await a.locator('#history-challenges').evaluate(el=>getComputedStyle(el,'::after').display),'none');
+ assert.equal(await a.locator('.recent-row .game-time').count(),0);
+ assert.equal(await a.locator('#challenge-alert').count(),0);
+ await a.locator('.recent-row').first().click();await a.waitForSelector('.player-board');
+ await a.waitForFunction(()=>document.querySelectorAll('.player-board').length===3);
+ await a.screenshot({path:'.qa/compare-host.png'});
+ await a.locator('.compare-board').nth(2).click();await a.waitForSelector('.board-words p');
+ assert.equal(await a.locator('#challenge-dialog .panel-head .game-time').count(),0);
+ await a.click('#challenge-back');await a.waitForSelector('#challenge-done');
+ assert.equal(await a.locator('#challenge-dialog .panel-head .game-time').count(),0);
+ await a.click('#challenge-done');await a.click('#history-challenges');await a.waitForSelector('#alert-toggle');
+ await a.click('#alert-toggle');assert.equal(await a.getAttribute('#history-open','data-alert'),null);
+ await a.click('#history-done');await a.click('#clock-toggle');await a.goto(url);await a.waitForSelector('.player-board');
  assert.deepEqual(await times(a),['','','']);
  await b.goto(base);await b.click('#history-open');await b.click('#history-games');await b.waitForSelector('#history-status:not(:empty)');
  assert.match(await b.innerText('#history-status'),/Challenges/);

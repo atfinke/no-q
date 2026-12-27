@@ -87,9 +87,34 @@ export function createChallenges(headers,storage,clockVisible){
  function remember(key,value){
   try{storage?.setItem(key,value)}catch{}
  }
+ // The toolbar dot follows the same read receipts as the comparison.
+ let muted=saved('qless-alerts')==='off',alertVersion=0,alertTimer,latest;
+ function displayAlert(alert){
+  const history=$('history-open');
+  latest=muted?null:alert?.code;
+  history.toggleAttribute('data-alert',!!latest);
+  history.setAttribute('aria-label',latest?'Game History, new challenge results':'Game History');
+ }
+ function scheduleAlerts(){
+  clearTimeout(alertTimer);
+  if(!muted&&!document.hidden)alertTimer=setTimeout(refreshAlerts,60000);
+ }
+ async function refreshAlerts(){
+  clearTimeout(alertTimer);
+  if(muted||document.hidden)return;
+  const version=++alertVersion;
+  try{
+   const result=await request({op:'list',alerts:'only'});
+   if(version===alertVersion)displayAlert(result.alert);
+  }catch{/* Keep the last known badge through a disconnection. */}
+  finally{if(version===alertVersion)scheduleAlerts()}
+ }
  window.addEventListener('online',()=>{
+  refreshAlerts();
   for(const [code,entry] of pending)if(!entry.task)submit(code);
  });
+ document.addEventListener('visibilitychange',refreshAlerts);
+ refreshAlerts();
  function failed(retry,title='Challenge Unavailable'){
   show(navigator.onLine?title:'You’re Offline',[
    button('challenge-retry','Try Again',retry,true)]);
@@ -302,10 +327,8 @@ export function createChallenges(headers,storage,clockVisible){
    target=below||above;
    jump.hidden=!target;
    if(!target)return;
-   const text=unread.size+' new';
-   if(jump.firstElementChild.textContent!==text)jump.firstElementChild.textContent=text;
    jump.classList.toggle('above',!below);
-   jump.setAttribute('aria-label',text+'. Jump to '+target.querySelector('strong').textContent+'’s board');
+   jump.setAttribute('aria-label','Jump to '+target.querySelector('strong').textContent+'’s new board');
   }
   jump.onclick=()=>{
    if(!target)return;
@@ -318,6 +341,7 @@ export function createChallenges(headers,storage,clockVisible){
    ids.forEach(id=>sending.add(id));
    try{
     await request({op:'seen',code,boardIds:ids});
+    refreshAlerts();
     for(const id of ids){
      unread.get(id).seen=true;
      unread.delete(id);
@@ -469,7 +493,11 @@ export function createChallenges(headers,storage,clockVisible){
   const clock=new Date(createdAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
   const info=['Created '+clock];
   if(count>1)info.push(count+' boards');
-  if(unseen)label.append(node('span',unseen+' new','new-boards'));
+  if(unseen){
+   const dot=node('span',null,'new-boards');
+   dot.append(node('span','New boards','sr-only'));
+   label.append(dot);
+  }
   meta.append(label,node('span',info.join(' · ')));
   appendSolveTime(meta,entry.myResult??entry,clockVisible(),{own:!!entry.myResult});
   const text={play:'Play',resume:'Resume',compare:count===1?'View':'Compare'}[status];
@@ -484,13 +512,25 @@ export function createChallenges(headers,storage,clockVisible){
   return row;
  }
  function recent(root){
-  const id=++feed,seen=new Set();
+  // Preserve the same ordering on every page, even after marking a board read.
+  const id=++feed,seen=new Set(),first=latest;
   let offset=0,lastDay;
   const list=node('div'),status=node('p','','recent-status');
   const more=button('challenge-more','More Challenges',load);
   more.hidden=true;
   status.setAttribute('role','status');
-  root.replaceChildren(list,status,more);
+  const toggle=button('alert-toggle','',()=>{
+   muted=!muted;
+   remember('qless-alerts',muted?'off':'on');
+   updateToggle();
+   if(muted)displayAlert(null);
+   refreshAlerts();
+  });
+  function updateToggle(){
+   toggle.textContent=muted?'Enable challenge alerts':'Mute challenge alerts';
+  }
+  updateToggle();
+  root.replaceChildren(list,status,more,toggle);
   laterUnread=false;updateIndicator();
   const update=change=>root.hidden?change():fitPanel($('history-dialog'),change);
   async function load(){
@@ -501,8 +541,10 @@ export function createChallenges(headers,storage,clockVisible){
     else more.textContent='Loading…';
    },180);
    try{
-    const result=await request({op:'list',offset});
+    const version=++alertVersion;
+    const result=await request({op:'list',offset,alerts:!muted,first});
     if(id!==feed)return;
+    if(version===alertVersion)displayAlert(result.alert);
     update(()=>{
      for(const entry of result.challenges){
       if(seen.has(entry.code))continue;
@@ -524,7 +566,7 @@ export function createChallenges(headers,storage,clockVisible){
      status.textContent=navigator.onLine?'Couldn’t load challenges.':'You’re offline.';
      more.hidden=false;more.textContent='Try Again';
     });
-   }finally{clearTimeout(slow);more.disabled=false}
+   }finally{clearTimeout(slow);more.disabled=false;scheduleAlerts()}
   }
   load();
  }

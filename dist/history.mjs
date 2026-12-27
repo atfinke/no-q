@@ -422,10 +422,11 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
  get('history-open').onclick=()=>{
   if(dialog.open)return;
   records.replaceChildren();
-  showList();selectTab('games');
+  const alerted=get('history-open').hasAttribute('data-alert');
+  showList();selectTab(alerted?'challenges':'games');
   rows.replaceChildren();status.textContent='';
   more.hidden=retry.hidden=true;
-  dialog.setAttribute('data-waiting','');
+  dialog.toggleAttribute('data-waiting',!alerted);
   dialog.showModal();dialog.scrollTop=0;
   load(true);
   // Populate both tabs once per visit. Switching back keeps the existing rows.

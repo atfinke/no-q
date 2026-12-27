@@ -172,7 +172,27 @@ export async function historyApi(req,db,isSolved=()=>false){
  }
  return json({saved:true});
 }
-async function listChallenges(db,device,offset){
+async function completionAlert(db,device){
+ // Only include boards submitted after the viewer qualified. Older completed
+ // attempts have no sequence and predate all notifications.
+ const {count,code}=await db.prepare(`
+  WITH eligible AS (
+   SELECT code,0 AS since FROM qchallenges WHERE owner=?
+   UNION ALL
+   SELECT a.code,COALESCE(m.seq,0) FROM qattempts a
+   LEFT JOIN qcompletions m ON m.code=a.code AND m.board_id=a.board_id
+   WHERE a.device=? AND a.detail IS NOT NULL
+  )
+  SELECT c.code,COUNT(*) OVER () AS count FROM eligible e
+  JOIN qcompletions c ON c.code=e.code AND c.seq>e.since
+  LEFT JOIN qchallenge_reads r ON r.code=c.code AND r.device=? AND r.board_id=c.board_id
+  WHERE r.board_id IS NULL ORDER BY c.seq DESC LIMIT 1
+ `).bind(device,device,device).first()??{};
+ return count?{count,code}:null;
+}
+async function listChallenges(db,device,offset,alerts,first){
+ const extra=alerts?{alert:await completionAlert(db,device)}:{};
+ if(alerts==='only')return json(extra);
  const pageSize=25;
  // Include earlier challenges even if they predate the invitation list.
  // Retrieve only public host metadata and the caller's progress.
@@ -182,7 +202,7 @@ async function listChallenges(db,device,offset){
    UNION SELECT code FROM qattempts WHERE device=?
    UNION SELECT code FROM qchallenge_views WHERE device=?
   ), ranked AS (
-   SELECT c.code,c.name,c.rowid AS seq,c.owner=? AS owner,
+   SELECT c.code,c.name,c.rowid AS seq,c.owner=? AS owner,c.code IS ? AS pinned,
     json_extract(c.detail,'$.solvedAt') AS createdAt,
     json_extract(c.detail,'$.elapsedMs') AS elapsedMs,
     json_extract(c.detail,'$.mode') AS mode,
@@ -192,17 +212,17 @@ async function listChallenges(db,device,offset){
    FROM visible JOIN qchallenges c ON c.code=visible.code
    LEFT JOIN qattempts a ON a.code=c.code AND a.device=?
   ), page AS (
-   SELECT * FROM ranked ORDER BY createdAt DESC,seq DESC LIMIT ? OFFSET ?
+   SELECT * FROM ranked ORDER BY pinned DESC,createdAt DESC,seq DESC LIMIT ? OFFSET ?
   )
   SELECT page.*,EXISTS(
-   SELECT 1 FROM (SELECT * FROM ranked ORDER BY createdAt DESC,seq DESC LIMIT -1 OFFSET ?) older
+   SELECT 1 FROM (SELECT * FROM ranked ORDER BY pinned DESC,createdAt DESC,seq DESC LIMIT -1 OFFSET ?) older
    WHERE (older.owner OR older.solved) AND older.receipts <
     (SELECT COUNT(*) FROM qattempts WHERE code=older.code AND detail IS NOT NULL)
   ) AS later_unread,CASE WHEN owner OR solved THEN
    1+(SELECT COUNT(*) FROM qattempts WHERE code=page.code AND detail IS NOT NULL)
    END AS total
-  FROM page ORDER BY createdAt DESC,seq DESC
- `).bind(device,device,device,device,device,device,pageSize+1,offset,offset+pageSize).all();
+  FROM page ORDER BY pinned DESC,createdAt DESC,seq DESC
+ `).bind(device,device,device,device,first,device,device,pageSize+1,offset,offset+pageSize).all();
  const challenges=results.slice(0,pageSize).map(row=>{
   const {code,name,createdAt,total:count}=row;
   const status=count!==null?'compare':row.started_at===null?'play':'resume';
@@ -213,8 +233,8 @@ async function listChallenges(db,device,offset){
  });
  const more=results.length>pageSize;
  // Only expose whether another page has a new board, never a non-solver's results.
- if(more)return json({challenges,more,laterUnread:!!results[0].later_unread});
- return json({challenges,more});
+ if(more)return json({challenges,more,laterUnread:!!results[0].later_unread,...extra});
+ return json({challenges,more,...extra});
 }
 export async function challengeApi(req,db,isSolved=()=>false){
  const a=await readAction(req);
@@ -225,7 +245,7 @@ export async function challengeApi(req,db,isSolved=()=>false){
  const name=typeof a.name==='string'&&a.name.trim().slice(0,24)||'Player';
  const offset=a.offset??0;
  if(!Number.isSafeInteger(offset)||offset<0)return error('Invalid offset.',400);
- if(a.op==='list')return listChallenges(db,device,offset);
+ if(a.op==='list')return listChallenges(db,device,offset,a.alerts,hex(a.first,32)?a.first:null);
  if(a.op==='create'){
   const board=validBoard(a.board),elapsedMs=a.elapsedMs??null,code=random();
   if(a.mode==='physical'&&elapsedMs!==null)return error('Physical games are untimed.',400);

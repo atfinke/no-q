@@ -284,14 +284,14 @@ h1{display:flex;align-items:center;gap:4px;margin:0;font-size:1.35rem;font-weigh
 .history-switch button{flex:1;background:none;color:#c6d2c9;border:0;border-radius:9px;font-size:.9rem;font-weight:670;min-height:36px;cursor:pointer}
 #history-challenges{position:relative}
 #history-challenges[data-unread]::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--mint)}
-#history-challenges[data-unread][aria-pressed=true]::after{background:#46752c}
+#history-challenges[data-unread][aria-pressed=true]::after{display:none}
 @media(max-width:360px){.history-switch button{padding-inline:2px;font-size:.83rem}}
 .history-switch [aria-pressed=true]{color:var(--ink);background:#f4f2e4}
 #challenge-recent .recent-row .game-meta{display:grid}
 #challenge-recent .recent-row{display:flex;gap:8px;padding-block:14px}
 .recent-action{display:flex;align-items:center;color:var(--mint);font-weight:650;font-size:.91rem;gap:4px}
 .recent-action .icon{transform:rotate(180deg);width:16px}
-.new-boards{color:var(--mint);font-size:.83rem;margin-left:9px;white-space:nowrap}
+.new-boards{display:inline-block;width:7px;height:7px;background:var(--mint);margin-left:8px;border-radius:50%;vertical-align:middle}
 .recent-status,#history-status{padding:0 6px;text-wrap:balance}
 .recent-status:not(:empty),#history-status:not(:empty){padding-top:26px}
 .recent-status svg,#history-status svg{display:block;margin:0 auto 12px;color:var(--mint);width:31px;height:31px;stroke-width:1.5}
@@ -503,7 +503,7 @@ body:has(:is(#share-solution,#challenge-dialog)[open]:not(.leaving)) :is(#histor
   <button type="button" id="challenge-back" class="panel-action panel-icon" aria-label="Back to comparison" hidden></button>
   <h2 id="challenge-title" tabindex="-1">Challenge Friends</h2>
   <span id="challenge-count"></span>
-  <button id="challenge-new" class="panel-action" type="button" hidden><span></span><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14m-6-6 6 6 6-6"/></svg></button>
+  <button id="challenge-new" class="panel-action" type="button" hidden>New<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14m-6-6 6 6 6-6"/></svg></button>
   <button class="panel-action panel-icon" id="challenge-done" aria-label="Close challenge"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
  </header>
  <div class="panel-body" id="challenge-body"></div>

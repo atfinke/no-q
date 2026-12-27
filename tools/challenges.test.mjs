@@ -290,3 +290,64 @@ test('tab indicator includes older unread boards only for eligible viewers',asyn
  await call(host,{op:'seen',code,boardIds:[solutions.find(s=>!s.mine).boardId]});
  assert.equal((await call(host,list)).laterUnread,false);
 });
+
+test('durable completion alerts include only later accepted solves and clear per board',async t=>{
+ const {call}=setup(t);
+ const {code}=await call(host,create);
+ const alert=async device=>(await call(device,{op:'list',alerts:'only'})).alert;
+ for(const device of [guest,later])await call(device,{op:'start',code});
+ const submit={op:'submit',code,board};
+ assert.equal(await alert(host),null);
+ const first=(await call(guest,submit)).solutions[1].boardId;
+ await call(guest,submit);
+ assert.deepEqual(await alert(host),{code,count:1});
+ assert.equal(await alert(guest),null);
+ assert.equal(await alert(later),null);
+ const second=(await call(later,submit)).solutions[1].boardId;
+ assert.deepEqual((await call(host,{op:'list',alerts:true})).alert,{code,count:2});
+ assert.deepEqual(await alert(guest),{code,count:1});
+ assert.equal(await alert(later),null);
+ assert.equal(await alert('e'.repeat(32)),null);
+ await call(host,{op:'seen',code,boardIds:[first]});
+ assert.deepEqual(await alert(host),{code,count:1});
+ for(const device of [host,guest]){
+  await call(device,{op:'seen',code,boardIds:[second]});
+  assert.equal(await alert(device),null);
+ }
+});
+
+test('upgrading a database from 0007 preserves room state and does not alert on existing solves',t=>{
+ const db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ const apply=name=>db.exec(readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8'));
+ for(const name of ['0000_shared_boards','0001_shared_win','0002_round_wins','0003_game_history',
+  '0004_challenges','0005_recent_challenges','0006_board_receipts','0007_physical_games'])apply(name);
+ db.exec(`
+  INSERT INTO qrooms(code,expires,v,round,board,locks) VALUES ('old',9999999999999,12,1,'["A"]','{}');
+  INSERT INTO qchallenges VALUES ('private','creator','Host','{}');
+  INSERT INTO qattempts VALUES ('private','guest','Guest',1,'{}',0,'done'),
+   ('private','later','Later',2,NULL,1,'new');
+ `);
+ const before=db.prepare('SELECT * FROM qrooms').get();
+ apply('0008_challenge_completions');
+ assert.deepEqual(db.prepare('SELECT * FROM qrooms').get(),before);
+ assert.equal(db.prepare('SELECT count(*) AS n FROM qcompletions').get().n,0);
+ db.exec("UPDATE qattempts SET detail='{}' WHERE device='later'");
+ assert.equal(db.prepare('SELECT board_id FROM qcompletions').get().board_id,'new');
+});
+
+test('an older completion can lead the feed without losing or duplicating a page',async t=>{
+ const {call}=setup(t);
+ const {code}=await call(host,create);
+ for(let i=0;i<26;i++)await call(host,create);
+ await call(guest,{op:'start',code});
+ await call(guest,{op:'submit',code,board});
+ const first=(await call(host,{op:'list',alerts:'only'})).alert.code;
+ const read=async offset=>(await call(host,{op:'list',offset,first})).challenges;
+ const top=await read(0);
+ assert.equal(top[0].code,code);
+ const pages=[...top,...await read(top.length)];
+ assert.equal(pages.length,27);
+ assert.equal(new Set(pages.map(c=>c.code)).size,27);
+ assert.deepEqual((await call(later,{op:'list',first})).challenges,[]);
+});
