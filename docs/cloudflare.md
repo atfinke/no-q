@@ -2,7 +2,7 @@
 
 **Status — hold production.** This branch targets [issue #2](https://github.com/atfinke/no-q/issues/2). The personal site coordinates one switchover with [Hanabi](https://github.com/atfinke/BarHanabi/issues/46) and [the website](https://github.com/atfinke/Personal-Vercel-Website/issues/12). Link directly from Games to `https://noq.andrewfinke.com/` after signoff. Each repository owns its releases. Keep the site, DNS, Free plan and repository deployment switch unchanged during rehearsal.
 
-See [local results and remaining gates](cloudflare-results.md) for licensing, latency, usage and evidence limits.
+See [production build and D1 setup](#production-build-and-d1-setup) for the coordinator commands and [local results](cloudflare-results.md) for remaining checks.
 
 ## Runtime contract
 
@@ -32,6 +32,7 @@ npm run test:edge
 node_modules/.bin/cf deploy --prebuilt --dry-run
 node_modules/.bin/playwright install chromium
 npm run test:browser
+node tools/full-list.cjs
 npm run test:realtime
 npm run test:load
 npm run test:motion
@@ -40,22 +41,56 @@ QLESS_HOST=127.0.0.1 npm run dev
 
 The preview runs at `http://127.0.0.1:4173/`. `QLESS_DB=:memory:` selects disposable state. The Node preview uses the same room state machine and a local SQLite adapter. The default preview file is `no-q.local.sqlite`. Use a fresh local state directory for the initial D1 schema.
 
-The simulator binds random loopback ports. For a private full-list rehearsal set `QLESS_WORDLIST` and `QLESS_WORDLIST_NOTICE` to approved local inputs, run `npm run build:edge`, `node tools/verify-build.mjs`, `node tools/full-list.cjs` and the dry run above. The full-list smoke selects a playable twelve-letter word absent from the sample. Clear those variables and rebuild with the sample afterward. Never upload the generated directories as CI artifacts.
+The simulator binds random loopback ports. The full-list check selects a twelve-letter word absent from the sample, checks it in a real browser worker, saves a board through the bundled Worker and reads it from simulated D1. Local tests and the prebuilt dry run require no Cloudflare account. Rebuild after running tests before preparing a release.
+
+## Production build and D1 setup
+
+The coordinator owns provisioning and activation. Use Node 24 and the repository's pinned `cf` CLI. Start at the repository root with `npm ci --ignore-scripts`. The production build needs only a D1 UUID. It makes no resource changes.
+
+### Create the database once, after authorization
+
+Check the intended Cloudflare Free account, available database capacity and chosen name. Use a dedicated empty database. Provide `CLOUDFLARE_ACCOUNT_ID` and a scoped `CLOUDFLARE_API_TOKEN` in the coordinator's environment for remote operations. The commands in this section without `--local` use the real account.
+
+```sh
+node_modules/.bin/cf d1 create --name no-q
+```
+
+Copy the new database UUID into `QLESS_DATABASE_ID` in the shell and in the GitHub `production` environment's variables. Use the returned UUID, never a database name or an account ID. Skip creation if the coordinator already provisioned this dedicated database. Check the UUID against the account before proceeding.
+
+### Build without deploying
+
+```sh
+export QLESS_DATABASE_ID='<new D1 UUID>'
+npm run build:production
+```
+
+The command defaults to `https://noq.andrewfinke.com` and rejects another origin, the local D1 placeholder, dictionary overrides and altered notices. It checks the generated D1 binding, SQLite room class, browser digest, every server lookup and bundle size. Output is under `.cloudflare/output/v1/`. Keep the prebuilt Worker and Static Assets together. The Worker generates the initial HTML. Serving the assets directory alone will not run the game.
+
+### Initialize and verify D1
+
+The gated release workflow runs the migration before deploying. For a separately authorized manual setup, check for the single baseline on a new database, apply it through the migration runner and confirm that the final list is empty. A later release skips recorded migrations.
+
+```sh
+node_modules/.bin/cf d1 get "$QLESS_DATABASE_ID"
+node_modules/.bin/cf d1 migrations list "$QLESS_DATABASE_ID" --dir drizzle
+node_modules/.bin/cf d1 migrations apply "$QLESS_DATABASE_ID" --dir drizzle
+node_modules/.bin/cf d1 migrations list "$QLESS_DATABASE_ID" --dir drizzle
+node_modules/.bin/cf d1 query "$QLESS_DATABASE_ID" --sql "SELECT name FROM sqlite_schema WHERE type='table' AND name LIKE 'q%' ORDER BY name"
+```
+
+Expect `qattempts`, `qchallenge_reads`, `qchallenge_views`, `qchallenges`, `qcompletions` and `qsolutions`. The runner also maintains its own migration ledger. There is no seed, import or room table. The `DB` binding uses the same UUID in `cloudflare.config.ts`. The Worker declares the SQLite-backed `Room` class separately. Keep the deployment switch off until coordinated cutover.
 
 ## Release controls
 
-`.github/workflows/no-q.yml` checks PRs and main with the example list and no production credentials. Only trusted main pushes in `atfinke/no-q` can deploy. Require protected main and restrict the production environment to main. Set up required reviewers for initial activation. Keep repository variable `NOQ_DEPLOY` unset until owner signoff. The release job serializes runs, checks the current main SHA, applies pending additive migrations in order, then deploys the prebuilt bundle. A failure stops the chain. A successful schema change must remain compatible with the previous Worker.
+`.github/workflows/no-q.yml` checks PRs, the migration branch and main with the bundled ESDB list and no production credentials. Only trusted main pushes in `atfinke/no-q` can deploy. Require protected main and restrict the production environment to main. Set up required reviewers for initial activation. Keep repository variable `NOQ_DEPLOY` unset until owner signoff. The release job serializes runs, checks the current main SHA, applies pending additive migrations in order, then deploys the prebuilt bundle. A failure stops the chain. A successful schema change must remain compatible with the previous Worker.
 
 | Setting | Source |
 | --- | --- |
 | `QLESS_HOME` | Pinned to `https://noq.andrewfinke.com` in production. No route or DNS management in the repo. |
 | `QLESS_DATABASE_ID` | Production environment variable for the final D1 database. The local placeholder is rejected. |
-| `QLESS_WORDLIST_URL`, `QLESS_NOTICE_URL` | Environment secrets containing private HTTPS sources for the authorized files. The runner downloads them into its temporary directory. |
-| `QLESS_WORDLIST_SHA256`, `QLESS_NOTICE_SHA256`, `QLESS_WORD_COUNT` | Environment variables for reviewed input byte digests and unique playable word count. |
-| `QLESS_WORDLIST_APPROVED` | Set to `browser-and-server` only after distribution rights and game compatibility are approved. |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Environment secrets scoped to this account. Grant the release step only the Workers and D1 permissions required for deployment and migrations. Keep DNS and billing permissions out. |
 
-The word list becomes public in the browser. The build rejects malformed or sample-sized production inputs, missing notices, counts below 50,000 and pin mismatches. Both copies contain the notice. Browser download integrity is tied to the build digest. Server lookups use binary search over a sorted constant. When changing the dictionary after launch, review active rooms, challenges and pending saves. Committed layouts remain readable and replaying a matching save is idempotent.
+The [versioned word list](../dictionary/README.md) needs no download secret or dictionary service. Preserve the [ESDB and COCA notices](ESDB-NOTICE.txt) in the browser, Worker and documentation. The build also publishes `/wordlist-notice.txt`. Browser download integrity is tied to the build digest. Server lookups use binary search over a sorted constant. Committed layouts remain readable and replaying a matching save is idempotent.
 
 ## Fresh launch and recovery
 

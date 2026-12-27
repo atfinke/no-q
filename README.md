@@ -18,13 +18,11 @@ npm run dev
 
 Open http://localhost:4173. The preview server saves games and rooms to `no-q.local.sqlite` in the repo root. Set `QLESS_DB` to another filename or `:memory:` for a disposable database. Tests use isolated databases.
 
-The example dictionary is intentionally tiny and is only for local development. To use a full dictionary, provide a licensed word list you are permitted to use, with one word per line:
+The browser and server use the same [114,643-word American ESDB list](dictionary/README.md). Copyright 2000-2026 by Kevin Atkinson. The [permission and COCA notices](docs/ESDB-NOTICE.txt) ship with the list and are also served at `/wordlist-notice.txt`. The 32-word example is available for local fixtures via `QLESS_WORDLIST=examples/wordlist.txt npm run dev`. Production rejects local overrides.
 
-```sh
-QLESS_WORDLIST=/path/to/wordlist.txt npm run dev
-```
+### Production build
 
-Keep licensed dictionaries and deployment credentials outside the repository. Production builds require an approved, pinned dictionary and its redistribution notice.
+From a clean checkout, run `npm ci --ignore-scripts` with Node 24. Set `QLESS_DATABASE_ID` to the UUID of the new, dedicated D1 database and run `npm run build:production`. This builds and verifies the Worker and Static Assets without provisioning resources or deploying. The [D1 setup and release instructions](docs/cloudflare.md#production-build-and-d1-setup) are for the coordinator. Use `npm run test:edge` before a database exists.
 
 For browser checks, run `npm ci`, `npx playwright install chromium` and `npm run test:browser`. An existing Chromium binary can be selected with `CHROMIUM=/path/to/chromium`. The suite uses a disposable local database, blocks real definition requests and saves screenshots under `.qa/`. Run `npm run test:edge` for the bundled Worker and `npm run test:realtime` for two browser contexts on local workerd.
 

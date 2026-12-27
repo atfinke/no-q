@@ -1,31 +1,29 @@
 # No Q migration handoff
 
-**Hold cutover.** Local candidate on `migration/cloudflare-no-q`, based on `db60008`. The owner chose an empty database and new browser storage keys. No push, deployment, paid change, DNS update, data import or old-site modification occurred. [Runbook and release settings](cloudflare.md).
+**Hold cutover.** Release candidate on `migration/cloudflare-no-q`, based on `db60008`. The owner chose an empty database and new browser storage keys. Deployment, DNS, provisioning and activation remain with the coordinator. [Runbook and release settings](cloudflare.md).
 
 ## What the coordinator needs
 
 - Use `https://noq.andrewfinke.com/` for the Games link after all three projects are approved. The old site is `https://qless.j3d1.chatgpt.site/`. Recheck the zone, existing account workloads and hostname availability before provisioning. Confirm wildcard routing and TLS at cutover. Reserve rate-limit namespace 2421.
 - Establish the account-wide daily forecast, including existing Workers. The measurements below cover a local simulator. Production CPU, actual hibernation duration, rate-limit behavior across locations and shared headroom remain unverified.
-- Confirm the launch dictionary and its distribution notice. Provision a fresh D1 and room namespace only after approval. Existing history, links, pending saves and room seats will stay on the old site.
-- Schedule an authorized isolated Cloudflare rehearsal, two physical devices and separate iOS Safari and Home Screen sessions. Real delivery, iMessage previews, custom-domain HTTPS, production credentials and GitHub Actions executions remain untested. The simulator uses random `http://127.0.0.1` ports. No remote preview exists.
+- Provision a fresh D1 and room namespace only after approval. Existing history, links, pending saves and room seats will stay on the old site.
+- Schedule an authorized isolated Cloudflare rehearsal, two physical devices and separate iOS Safari and Home Screen sessions. Real delivery, iMessage previews, custom-domain HTTPS, and production credentials remain untested. Check the branch CI status in GitHub. The simulator uses random `http://127.0.0.1` ports. No remote preview exists.
 
-## Dictionary recommendation
+## Launch dictionary
 
-Use American ESDB size 70 with the supplemental tech category for casual play. Pin one version for both browser and server and preserve the upstream notice. The small regression sample covered all ten common words, ten of twelve modern words and zero of eight rejection controls. YEET and DOOMSCROLL were missing. Review disputed words separately before adding exceptions.
+The browser and server use the [pinned US ESDB size 70 list](../dictionary/README.md) with supplemental tech vocabulary. The [required notice](ESDB-NOTICE.txt) is included with the checked-in list, browser download, server constant and documentation. No private dictionary URL, subscription or separate COCA license is needed for this list with the notices preserved.
 
-[Issue #18](https://github.com/atfinke/no-q/issues/18) reports the current TWL06 list. A downloadable file needs redistribution rights. No evidence of those rights was found. The live list was neither fetched nor committed. [NASPA licensing](https://www.scrabbleplayers.org/w/Licensing) is a separate route requiring terms that cover the browser and server.
+This replaces the TWL06 list described in [issue #18](https://github.com/atfinke/no-q/issues/18) for the new site. The existing site is unchanged. ESDB can give different results from tournament lists. The regression sample covered all ten common words, ten of twelve modern words and zero of eight rejection controls. CRUFT and SELFIE are present. YEET and DOOMSCROLL are absent.
 
-The local candidate was [ESDB, pinned source and notice](https://github.com/en-wl/wordlist/blob/92f7c7b7943e0f51d29a267cb5f402d5ed78f28b/Copyright), US size 70 with the base and hacker categories, excluding abbreviations and retaining 3–12 plain lowercase letters before uppercasing and deduplicating. The source permits redistribution subject to notices, including the COCA terms. Review the complete notice and supporting documentation before accepting it. This spelling list changes game vocabulary. Exact compatibility with the existing dictionary has not been established.
-
-The 114,643-word candidate included CRUFT and SELFIE. The generated list and server validator agreed for all entries. A real browser worker validated a legal twelve-die word missing from the sample and the bundled Worker saved it to D1. Input SHA-256 was `11224bbe5d14d5a6922fc2d4f8db666e79c457e9184f87808a6434dd1606a42a`. The served file with notice measured 1,079,542 bytes. The full Worker measured 1,351,668 bytes before compression. Profile actual create, solve and comparison routes against the Workers Free CPU limit of 10 ms per request before approval.
+A clean checkout produced a verified production build with a test UUID and 114,643 words. A real browser worker accepted a twelve-die word missing from the sample and the bundled Worker saved it to simulated D1. The dictionary download measured 1,073,560 bytes including the notice. The Worker measured 1,345,558 bytes before compression and 358,156 bytes gzipped. Profile create, solve and comparison routes against the Workers Free CPU limit of 10 ms per request before approval.
 
 ## Local evidence
 
 | Check | Result |
 | --- | --- |
-| Unit suite | 136 passed, including queue, privacy, retry, query-plan, room and release-gate checks. |
-| CLI and build | The single baseline succeeded on a fresh local D1. The asset allowlist excludes server modules and removed pages. |
-| Bundled Worker on workerd | Five tests pass with the sample and the full candidate. Coverage includes a bound rate limiter that denied the 13th creation, duplicate saves, comparison access, gestures, stale packets, credential isolation and two Worker revisions. |
+| Unit suite | 137 passed, including queue, privacy, retry, query-plan, room and release-gate checks. |
+| CLI and build | The single baseline succeeded on a fresh local D1 and the pending list was empty. The asset allowlist excludes server modules and removed pages. |
+| Bundled Worker on workerd | Five tests passed with the pinned full dictionary. Coverage includes a bound rate limiter that denied the 13th creation, duplicate saves, comparison access, gestures, stale packets, credential isolation and two Worker revisions. |
 | Upgrade and rollback | A room created through the new API accepted its first move. A second Worker revision resumed that room and accepted another move. Rolling back kept both positions and board version 2. |
 | Storage | All six D1 application tables started empty. A failed D1 acknowledgement retried after room eviction and produced one row per participant. |
 | Browser | Nine Chromium tests and four targeted Linux WebKit tests passed, including a fresh profile ignoring previous game data, new offline saves, challenge comparisons and Together with reload. Physical iOS testing remains open. |
@@ -34,16 +32,16 @@ The 114,643-word candidate included CRUFT and SELFIE. The generated list and ser
 
 ### Two clients after quiet periods
 
-Two isolated Chromium contexts used real WebSockets against the local bundle. After **11.5 seconds of silence** each client initiated one drag in turn. The second sender had an injected 90 ms delay. The first visible movement was the first sampled frame displaced by more than two CSS pixels. Values include automation and rendering overhead.
+Two isolated Chromium contexts used real WebSockets against the local production build with a simulated database and the full ESDB list. After **11.5 seconds of silence** each client initiated one drag in turn. The second sender had an injected 90 ms delay. The first visible movement was the first sampled frame displaced by more than two CSS pixels. Values include automation and rendering overhead.
 
 | Observation | Normal | Added 90 ms |
 | --- | ---: | ---: |
-| Local first movement | 72 ms | 69 ms |
-| Remote first movement | 205 ms | 220 ms |
-| Remote moving frames sampled | 49 | 46 |
-| Remote p95 moving frame gap | 20 ms | 22 ms |
-| Motion frames sent | 31 | 29 |
-| Shortest observed send gap | 49 ms | 49 ms |
+| Local first movement | 74 ms | 61 ms |
+| Remote first movement | 106 ms | 194 ms |
+| Remote moving frames sampled | 54 | 49 |
+| Remote p95 moving frame gap | 20 ms | 17 ms |
+| Motion frames sent | 27 | 26 |
+| Shortest observed send gap | 50 ms | 49 ms |
 | Idle or stationary messages | 0 | 0 |
 
 Both receivers settled on the sender's board. The harness also checked for idle API calls. The room state test observed zero writes across 20 motion messages and one room write for a normal drop. It reconstructed locks from socket attachments. A local quiet window establishes silence and eligibility only. Verify billed sleep and wake on Cloudflare.
