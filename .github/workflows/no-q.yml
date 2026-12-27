@@ -1,0 +1,76 @@
+name: No Q
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: node_modules/.bin/cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --dir drizzle --local
+      - run: npm run test:edge
+      - run: node_modules/.bin/playwright install --with-deps chromium
+      - run: npm run test:browser
+      - run: node tools/realtime.cjs
+  deploy:
+    needs: check
+    if: github.repository == 'atfinke/no-q' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.NOQ_DEPLOY == 'enabled'
+    environment: production
+    concurrency:
+      group: no-q-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      QLESS_HOME: https://noq.andrewfinke.com
+      QLESS_DATABASE_ID: ${{ vars.QLESS_DATABASE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Retrieve approved dictionary and notice privately
+        env:
+          LIST: ${{ secrets.QLESS_WORDLIST_URL }}
+          NOTICE: ${{ secrets.QLESS_NOTICE_URL }}
+        run: |
+          umask 077
+          curl --proto '=https' --silent --fail --max-time 60 --max-filesize 8388608 -o "$RUNNER_TEMP/words" -- "$LIST"
+          curl --proto '=https' --silent --fail --max-time 60 --max-filesize 1048576 -o "$RUNNER_TEMP/notice" -- "$NOTICE"
+      - name: Verify approved inputs and preflight the production bundle
+        env:
+          QLESS_WORDLIST: ${{ runner.temp }}/words
+          QLESS_WORDLIST_NOTICE: ${{ runner.temp }}/notice
+          QLESS_WORDLIST_SHA256: ${{ vars.QLESS_WORDLIST_SHA256 }}
+          QLESS_NOTICE_SHA256: ${{ vars.QLESS_NOTICE_SHA256 }}
+          QLESS_WORD_COUNT: ${{ vars.QLESS_WORD_COUNT }}
+          QLESS_WORDLIST_APPROVED: ${{ vars.QLESS_WORDLIST_APPROVED }}
+        run: |
+          npm run build:production
+          node tools/verify-build.mjs
+          node_modules/.bin/cf deploy --prebuilt --dry-run
+      - name: Reject stale builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Apply compatible migrations and activate the verified build
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node_modules/.bin/cf d1 migrations apply "$QLESS_DATABASE_ID" --dir drizzle
+          node_modules/.bin/cf deploy --prebuilt

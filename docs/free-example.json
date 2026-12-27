@@ -1,0 +1,12 @@
+{
+  "No Q planning example": {
+    "workers": 10000,
+    "objectCalls": 2280,
+    "frames": 89600,
+    "activeSeconds": 40800,
+    "d1Reads": 100000,
+    "d1Writes": 20000,
+    "objectReads": 10000,
+    "objectWrites": 10000
+  }
+}
