@@ -8,7 +8,7 @@
     "test:motion": "node tools/build.mjs && node tools/audit-motion.cjs && node tools/check-motion.cjs",
     "trace:motion": "node tools/build.mjs && node tools/trace-motion.cjs",
     "build": "node tools/build.mjs",
-    "build:production": "node tools/build.mjs --production && cf build",
+    "build:production": "node tools/build.mjs --production && cf build && node tools/verify-build.mjs --production",
     "test:realtime": "npm run build:edge && node tools/realtime.cjs",
     "test:load": "npm run build:edge && node tools/load.cjs",
     "test:edge": "npm run build:edge && node tools/verify-build.mjs && node --test tools/edge.cjs",

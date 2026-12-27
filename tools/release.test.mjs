@@ -16,7 +16,7 @@ test('public rolls always draw one real face per die and expose no debug win',()
  }
  seen.forEach((letters,i)=>assert.equal(letters.size,new Set(faces[i]).size));
 });
-test('the local game serves the page and a test dictionary',async()=>{
+test('the local game serves the page and a playable dictionary',async()=>{
  const page=await worker.fetch(new Request('http://localhost/'),{});
  assert.equal(page.status,200);
  const html=await page.text();

@@ -354,7 +354,8 @@ test('PNG retry, history persistence and a two-client room',{timeout:30000},asyn
 });
 
 test('mixed Word Check puts errors before definitions and fits small viewports',async()=>{
- const cells=[[2,4],[1,0],[0,1],[1,1],[3,4],[0,0],[3,0],[0,4],[6,6],[1,4],[2,0],[4,0]];
+ // BOLL is a valid word in ESDB. Use BLLO for the invalid four-die run.
+ const cells=[[2,4],[1,0],[0,1],[1,1],[1,4],[0,0],[3,0],[0,4],[6,6],[3,4],[2,0],[4,0]];
  const dice=board.map((die,i)=>({...die,x:cells[i][0]*60,y:cells[i][1]*60}));
  const p=await browser.newPage({reducedMotion:'reduce',hasTouch:true});
  await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
@@ -367,7 +368,7 @@ test('mixed Word Check puts errors before definitions and fits small viewports',
  await p.waitForSelector('#review-list p',{timeout:4000});
  assert.equal(await p.locator('#review-list').getByText('Too short').count(),1);
  assert.doesNotMatch(await p.innerText('#review-list'),/3 letters/);
- assert.deepEqual(await p.locator('#review-list strong').allTextContents(),['Sn','Kw','Nw','Boll','Skate']);
+ assert.deepEqual(await p.locator('#review-list strong').allTextContents(),['Sn','Kw','Nw','Bllo','Skate']);
  for(const width of [320,390,1050]){
   await p.setViewportSize({width,height:width===320?560:770});
   assert(await p.locator('#review').evaluate(el=>el.scrollWidth<=el.clientWidth));

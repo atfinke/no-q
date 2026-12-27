@@ -1,5 +1,4 @@
-// Private, local full-dictionary smoke. Only use redistribution-cleared
-// candidates. Never print test words or upload any generated artifacts.
+// Validate a real twelve-die word end to end against the bundled dictionary.
 const {chromium}=require('playwright');
 const {runtime,key}=require('./edge-runtime.cjs');
 const {readFileSync}=require('node:fs');
@@ -12,7 +11,7 @@ async function main(){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM});
  try{
   const words=(await (await fetch(url+'wordlist.txt')).text()).split('\n').filter(w=>/^[A-Z]{3,12}$/.test(w));
-  assert.ok(words.length>50000);
+  assert.equal(words.length,114643);
   const word=words.find(w=>w.length===12&&!sample.has(w)&&assignDice([...w].map((letter,x)=>({letter,x,y:0}))));
   assert.ok(word&&allowed(word));
   const board=assignDice([...word].map((letter,x)=>({letter,x,y:0})));

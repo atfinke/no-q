@@ -28,6 +28,9 @@ test('competing gestures, late motion, reconnect, hidden credentials, origin and
  for(const name of ['wordlist.txt','images/home.png','images/together.png','images/challenge.png','manifest.webmanifest']){
   assert.equal((await fetch(url+name)).status,200,name);
  }
+ const notice=await fetch(url+'wordlist-notice.txt');
+ assert.equal(notice.status,200);
+ assert.equal(await notice.text(),require('node:fs').readFileSync('docs/ESDB-NOTICE.txt','utf8'));
  const h=await call(1,{op:'create',board,name:'Alex'});
  const g=await call(2,{op:'join',code:h.code});
  const a=await connect(h),b=await connect(g);

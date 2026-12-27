@@ -2,7 +2,7 @@ name: No Q
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, migration/cloudflare-no-q]
 permissions:
   contents: read
 jobs:
@@ -22,6 +22,7 @@ jobs:
       - run: npm run test:edge
       - run: node_modules/.bin/playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: node tools/full-list.cjs
       - run: node tools/realtime.cjs
   deploy:
     needs: check
@@ -43,25 +44,9 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - name: Retrieve approved dictionary and notice privately
-        env:
-          LIST: ${{ secrets.QLESS_WORDLIST_URL }}
-          NOTICE: ${{ secrets.QLESS_NOTICE_URL }}
-        run: |
-          umask 077
-          curl --proto '=https' --silent --fail --max-time 60 --max-filesize 8388608 -o "$RUNNER_TEMP/words" -- "$LIST"
-          curl --proto '=https' --silent --fail --max-time 60 --max-filesize 1048576 -o "$RUNNER_TEMP/notice" -- "$NOTICE"
-      - name: Verify approved inputs and preflight the production bundle
-        env:
-          QLESS_WORDLIST: ${{ runner.temp }}/words
-          QLESS_WORDLIST_NOTICE: ${{ runner.temp }}/notice
-          QLESS_WORDLIST_SHA256: ${{ vars.QLESS_WORDLIST_SHA256 }}
-          QLESS_NOTICE_SHA256: ${{ vars.QLESS_NOTICE_SHA256 }}
-          QLESS_WORD_COUNT: ${{ vars.QLESS_WORD_COUNT }}
-          QLESS_WORDLIST_APPROVED: ${{ vars.QLESS_WORDLIST_APPROVED }}
+      - name: Verify the pinned ESDB list, notices and production bundle
         run: |
           npm run build:production
-          node tools/verify-build.mjs
           node_modules/.bin/cf deploy --prebuilt --dry-run
       - name: Reject stale builds
         env:
