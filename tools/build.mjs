@@ -46,7 +46,7 @@ export default {async fetch(req,env){
   catch(e){console.error('Q-less room:',e.message);return error('Room connection interrupted. Try again.',503)}
  }
  if(req.method!=='GET'&&req.method!=='HEAD')return new Response(null,{status:405});
- return serveAsset(url,req.method==='HEAD');
+ return serveAsset(url,req.method==='HEAD',env.DB);
 }};
 `;
 await mkdir('dist/server',{recursive:true});await writeFile('dist/server/index.js',worker);

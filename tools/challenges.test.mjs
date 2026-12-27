@@ -316,13 +316,23 @@ test('durable completion alerts include only later accepted solves and clear per
  }
 });
 
-test('challenge link previews use the same static logo without looking up a roll',async t=>{
+test('challenge previews name the sender without revealing the roll or opening it',async t=>{
  const {call,DB}=setup(t);
- const read=path=>worker.fetch(new Request('https://example.test'+path),{});
- for(const options of [{},{elapsedMs:68000,board:board.map(d=>({...d,x:d.y,y:d.x}))}]){
-  const {code}=await call(host,{...create,name:'NeverVisible',...options});
-  const html=await (await read('/?challenge='+code)).text();
-  assert(!html.includes(code)&&!html.includes('NeverVisible')&&!html.includes(letters));
+ const read=path=>worker.fetch(new Request('https://example.test'+path),{DB});
+ for(const [name,caption] of [
+  ['Alex','Alex challenged you to Qless'],
+  ['','Can you solve this roll?'],
+  ['Player','Can you solve this roll?'],
+  ['Zoë "A" & <B> $\'','Zoë &quot;A&quot; &amp; &lt;B&gt; $\' challenged you to Qless']
+ ]){
+  const {code}=await call(host,{...create,name,elapsedMs:687654});
+  const page=await read('/?challenge='+code+'&name=NeverVisible');
+  assert.equal(page.headers.get('cache-control'),'private, no-store');
+  const html=await page.text();
+  assert(!html.includes(code)&&!html.includes('NeverVisible')&&!html.includes(letters)&&!html.includes('687654'));
+  assert.equal(html.match(/property="og:title" content="([^"]+)"/)[1],caption);
+  assert.equal(html.split('</html>').length,2);
+  assert(!html.includes('<B>'));
   const url=new URL(html.match(/property="og:image" content="([^"]+)"/)[1]);
   assert.equal(url.pathname,'/images/challenge.png');
   assert.match(html,/property="og:image:alt" content="Qless Challenge"/);

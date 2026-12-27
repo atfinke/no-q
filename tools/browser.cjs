@@ -167,11 +167,14 @@ test('sharing a challenge uses a bare URL with a logo and no preview toggle',asy
  await p.goto(base);
  await p.click('#result-challenge');
  assert.deepEqual(await p.locator('#challenge-dialog .time-option').allTextContents(),['Include time']);
+ await p.locator('.challenge-name input').fill('Alex');
  await p.click('#challenge-send');
  await p.waitForFunction(()=>window.shared?.url);
  const shared=await p.evaluate(()=>window.shared);
  assert.deepEqual(Object.keys(shared),['url']);
  const html=await (await fetch(shared.url)).text();
+ assert(!shared.url.includes('Alex'));
+ assert.match(html,/property="og:title" content="Alex challenged you to Qless"/);
  assert.match(html,/property="og:image" content="https:\/\/[^"]+\/images\/challenge\.png/);
  await p.close();
 });
@@ -308,10 +311,13 @@ test('PNG retry, history persistence and a two-client room',{timeout:30000},asyn
  await fresh.click('#roll');
  await fresh.click('#mode-together');await fresh.fill('#player-name','Ari');await fresh.click('#create-room');
  await fresh.waitForSelector('#invite');await fresh.click('#close-room');
+ assert(!fresh.url().includes('Ari'));
+ assert.match(await (await fetch(fresh.url())).text(),/property="og:title" content="Join Ari’s game"/);
  const second=await browser.newPage({viewport:{width:1024,height:760},reducedMotion:'reduce'});
  second.setDefaultTimeout(5000);
  await second.route('**/api.dictionaryapi.dev/**',r=>r.abort());await second.goto(fresh.url());
  await second.fill('#player-name','Bea');await second.click('#join-room');await second.waitForSelector('#invite');await second.click('#close-room');
+ assert.match(await (await fetch(second.url())).text(),/property="og:title" content="Join Bea’s game"/);
  await fresh.waitForFunction(()=>document.querySelector('#room-count-number').textContent==='2');
  // A random die may have a neighbor on the right and land back in its own cell.
  const rightmost=await fresh.locator('[data-die]').evaluateAll(dice=>

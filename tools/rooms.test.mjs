@@ -2,6 +2,39 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {localDB} from './local-db.mjs';
 import {roomApi} from '../worker/api.mjs';
+import worker from '../dist/server/index.js';
+
+test('Together names only the sender in a current room and leaves the roster unchanged',async t=>{
+ const DB=localDB();
+ t.after(()=>DB.close());
+ const post=async body=>(await roomApi(new Request('https://example.test/api/room',{
+  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+ }),DB)).json();
+ const board=[...'MVHDRXWCCOAA'].map((letter,id)=>({letter,id,x:(id%4-2)*60,y:(Math.floor(id/4)-1)*60,z:id}));
+ const host=await post({op:'create',board,name:'Alex'});
+ const {code}=host;
+ const guest=await post({op:'join',code,name:'Ren'});
+ const other=await post({op:'create',board,name:'Elsewhere'});
+ const read=async(from,expected)=>{
+  const page=await worker.fetch(new Request('https://example.test/?room='+code+'&from='+from),{DB});
+  const html=await page.text();
+  assert.equal(html.match(/property="og:title" content="([^"]+)"/)[1],expected);
+  assert(![host.token,guest.token,code,host.id,guest.id,'Elsewhere'].some(key=>html.includes(key)));
+  assert.equal(page.headers.get('cache-control'),'private, no-store');
+ };
+ const roster=async()=>(await DB.prepare('SELECT * FROM qplayers ORDER BY id').bind().all()).results;
+ const before=await roster();
+ await read(host.id,'Join Alex’s game');
+ await read(guest.id,'Join Ren’s game');
+ await read(other.id,'Join the game');
+ await read('NoName','Join the game');
+ assert.deepEqual(await roster(),before);
+ await post({op:'leave',code,token:guest.token});
+ await read(guest.id,'Join the game');
+ await DB.prepare('UPDATE qrooms SET expires=0 WHERE code=?').bind(code).run();
+ await read(host.id,'Join the game');
+});
+
 test('two players see the same board; conflicting grabs and occupied drops are resolved',async()=>{
  const DB=localDB();
  const call=async a=>roomApi(new Request('https://example.test/api/room',{method:'POST',body:JSON.stringify(a),headers:{'content-type':'application/json','origin':'https://example.test'}}),DB);

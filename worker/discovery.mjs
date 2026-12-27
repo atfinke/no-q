@@ -1,22 +1,41 @@
-// GETs for invites are read-only. Neither the URL nor a private identifier is
-// reflected into the canonical URL, social image, title, or structured data.
+// Invite previews use only the sender's display name. The artwork is static.
 const previews={
- home:['Play word dice','A word dice game for one or more players.','Qless'],
- together:['Join a shared board','Play together on the same board.','Qless Together'],
- challenge:['Solve this roll','Try a twelve-die challenge.','Qless Challenge']
+ home:['Play Qless','A word dice game for one or more players.','Qless'],
+ together:['Join the game','Play together on the same board.','Qless Together'],
+ challenge:['Can you solve this roll?','Try a twelve-die challenge.','Qless Challenge']
 };
-function metadata(url,privatePage){
+async function inviteCaption(kind,params,db){
+ const fallback=previews[kind][0];
+ if(!db||kind==='home')return fallback;
+ const from=params.get('from');
+ if(kind==='together'&&!hex(from,12))return fallback;
+ try{
+  // A room can have several senders. Never guess from the current seats.
+  const row=kind==='challenge'
+   ?await db.prepare('SELECT name FROM qchallenges WHERE code=?').bind(params.get('challenge')).first()
+   :await db.prepare(`SELECT p.name FROM qplayers p JOIN qrooms r ON r.code=p.room
+     WHERE r.code=? AND r.expires>? AND p.id=?`).bind(params.get('room'),Date.now(),from).first();
+  const name=row?.name?.replace(/[\p{Cc}\p{Bidi_Control}]/gu,' ').replace(/\s+/gu,' ').trim();
+  if(!name||name.toLowerCase()==='player')return fallback;
+  return kind==='challenge'?name+' challenged you to Qless':'Join '+name+'’s game';
+ }catch{return fallback}
+}
+function escapeAttribute(text){
+ return text.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+}
+async function metadata(url,privatePage,db){
  const kind=hex(url.searchParams.get('challenge'),32)?'challenge':
   hex(url.searchParams.get('room'),32)?'together':'home';
- const [caption,description,alt]=previews[kind];
+ const [label,description,alt]=previews[kind];
+ const caption=await inviteCaption(kind,url.searchParams,db);
  const image=home+'/images/'+kind+'.png?v=5';
- const title=kind==='home'?'Q-Less | Play the word dice game online':'Q-Less | '+caption;
+ const title=kind==='home'?'Q-Less | Play the word dice game online':'Q-Less | '+label;
  return `<title>${title}</title>
 <meta name="description" content="${description}">
 <link rel="canonical" href="${home}/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Q-Less">
-<meta property="og:title" content="${caption}">
+<meta property="og:title" content="${escapeAttribute(caption)}">
 <meta property="og:description" content="${description}">
 <meta property="og:image" content="${image}">
 <meta property="og:image:alt" content="${alt}">
@@ -29,7 +48,7 @@ ${privatePage?'<meta name="robots" content="noindex,nofollow">':
  '@context':'https://schema.org','@type':'Game',name:'Q-Less',description,url:home+'/',image
 })}</script>`}`;
 }
-function serveAsset(url,head){
+async function serveAsset(url,head,db){
  const path=url.pathname==='/'?'/index.html':url.pathname;
  const privatePage=url.pathname!=='/'||!!url.search;
  const headers={'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
@@ -46,7 +65,10 @@ function serveAsset(url,head){
  let body=assets[path];
  if(path==='/index.html'){
   if(privatePage)headers['Cache-Control']='private, no-store';
-  body=body.replace('<!-- page metadata -->',metadata(url,privatePage));
+  if(!head){
+   const tags=await metadata(url,privatePage,db);
+   body=body.replace('<!-- page metadata -->',()=>tags);
+  }
  }
  return new Response(head?null:body,{headers});
 }

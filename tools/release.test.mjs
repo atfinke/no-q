@@ -31,7 +31,7 @@ test('crawler metadata and Home Screen icons use the configured origin and never
  const code='a'.repeat(32);
  let queries=0;
  const read=(path,method='GET')=>worker.fetch(new Request('https://example.test'+path,{method}),{
-  DB:{prepare:()=>{queries++;throw Error('No data needed for preview images')}}
+  DB:{prepare:()=>{queries++;throw Error('Preview lookup unavailable')}}
  });
  for(const [path,image] of [['/','home'],['/?room='+code,'together'],['/?challenge='+code,'challenge'],['/?challenge=bad','home'],['/index.html','home']]){
   const page=await read(path),html=await page.text();
@@ -40,7 +40,7 @@ test('crawler metadata and Home Screen icons use the configured origin and never
   assert(!html.includes(code));
   assert.match(html,/property="og:site_name" content="Q-Less"/);
   const caption=html.match(/property="og:title" content="([^"]+)"/)[1];
-  assert(!caption.includes('Q-Less')&&caption.length<25);
+  assert.equal(caption,{home:'Play Qless',together:'Join the game',challenge:'Can you solve this roll?'}[image]);
   const url=new URL(html.match(/property="og:image" content="([^"]+)"/)[1]);
   assert.equal(url.protocol,'https:');
   assert.equal(url.pathname,'/images/'+image+'.png');
@@ -53,7 +53,8 @@ test('crawler metadata and Home Screen icons use the configured origin and never
   assert(bytes.length<1000000);
   assert.equal((await (await read(path,'HEAD')).arrayBuffer()).byteLength,0);
  }
- assert.equal(queries,0);
+ // Only the challenge GET attempts a lookup. HEAD and unnamed rooms skip it.
+ assert.equal(queries,1);
  const manifest=await (await read('/manifest.webmanifest')).json();
  assert.equal(manifest.id,'/');
  assert.equal(manifest.start_url,'/');

@@ -1838,8 +1838,16 @@ async function api(body){
  if(!res.ok)throw Object.assign(Error(r.error||'Could not connect.'),{status:res.status});
  return r;
 }
-function setLink(code){
- const url=new URL(location.href);if(code)url.searchParams.set('room',code);else url.searchParams.delete('room');
+function setLink(code,playerId){
+ const url=new URL(location.href);
+ if(code){
+  url.searchParams.set('room',code);
+  // The room-scoped peer ID is public. Never put the seat token or name in a link.
+  url.searchParams.set('from',playerId);
+ }else{
+  url.searchParams.delete('room');
+  url.searchParams.delete('from');
+ }
  window.history.replaceState(null,'',url);
 }
 function clearDrags(){
@@ -1867,7 +1875,7 @@ function forgetRoom(code){try{sessionStorage.removeItem('qless-seat:'+code)}catc
 function showRoom(r,name){
  staging=false;clearTimeout(roomTimer);
  roomState={code:r.code,token:r.token,id:r.id,name,v:-1,round:r.round,board:r.board,locks:r.locks,startedAt:r.startedAt,wins:r.wins??[],pending:new Map(),netSeq:0,healthSeq:0,failures:0,closed:false};
- $('room-status').textContent='';setLink(r.code);rememberRoom(r,name);paintRoomHealth('ok');
+ $('room-status').textContent='';setLink(r.code,r.id);rememberRoom(r,name);paintRoomHealth('ok');
  dice=r.board.map(d=>({...d}));mount();resetClock(r.startedAt);applyRoom({...r,peers:r.peers??[]});
  persistShared();roomUI();encourageFastPoll();queuePoll(0);
 }
