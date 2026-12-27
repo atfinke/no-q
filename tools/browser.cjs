@@ -407,3 +407,60 @@ test('a fresh profile ignores prior game data and keeps its own identity on relo
  assert.equal(await p.locator('#move-game').count(),0);
  await p.close();
 });
+
+test('D and H use the existing dialogs, respect play and text entry, and persist opt-out',async()=>{
+ const cells=[[2,4],[1,0],[0,1],[1,1],[1,4],[0,0],[3,0],[0,4],[6,6],[3,4],[2,0],[4,0]];
+ const dice=board.map((die,i)=>({...die,x:cells[i][0]*60,y:cells[i][1]*60}));
+ const p=await browser.newPage({viewport:{width:390,height:780},reducedMotion:'reduce'});
+ await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ await p.goto(base);
+ await p.waitForSelector('[data-die]');
+ await p.keyboard.press('d');
+ await p.waitForSelector('#review[open]');
+ await p.keyboard.press('h');
+ assert.equal(await p.locator('#history-dialog[open]').count(),0);
+ await p.keyboard.press('Escape');
+ await p.waitForSelector('#review[open]',{state:'detached'});
+ await p.keyboard.press('h');
+ await p.waitForSelector('#history-dialog[open]');
+ await p.keyboard.press('d');
+ assert.equal(await p.locator('#review[open]').count(),0);
+ await p.keyboard.press('Escape');
+ await p.waitForSelector('#history-dialog[open]',{state:'detached'});
+
+ await p.click('#mode-together');
+ await p.waitForSelector('#rooms[open]');
+ await p.locator('#player-name').fill('');
+ await p.locator('#player-name').pressSequentially('dh');
+ assert.equal(await p.locator('#player-name').inputValue(),'dh');
+ assert.equal(await p.locator('#review[open],#history-dialog[open]').count(),0);
+ await p.click('#close-room');
+ await p.waitForSelector('#rooms[open]',{state:'detached'});
+
+ const die=p.locator('[data-die="0"]'),box=await die.boundingBox();
+ await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
+ await p.mouse.down();
+ await p.keyboard.press('h');
+ assert.equal(await p.locator('#history-dialog[open]').count(),0);
+ await p.mouse.up();
+
+ await p.click('#shortcuts-toggle');
+ assert.equal(await p.locator('#shortcuts-toggle').getAttribute('aria-pressed'),'false');
+ assert.equal(await p.locator('#check').getAttribute('aria-keyshortcuts'),null);
+ await p.reload();
+ assert.equal(await p.locator('#shortcuts-toggle').getAttribute('aria-pressed'),'false');
+ await p.keyboard.press('d');await p.keyboard.press('h');
+ assert.equal(await p.locator('#review[open],#history-dialog[open]').count(),0);
+
+ const rightmost=await p.locator('[data-die]').evaluateAll(dice=>
+  dice.sort((a,b)=>b.getBoundingClientRect().x-a.getBoundingClientRect().x)[0].dataset.die);
+ const moving=p.locator('[data-die="'+rightmost+'"]'),before=await moving.getAttribute('aria-label');
+ await moving.press('ArrowRight');
+ assert.notEqual(await moving.getAttribute('aria-label'),before);
+ await p.click('#shortcuts-toggle');
+ assert.equal(await p.locator('#check').getAttribute('aria-keyshortcuts'),'D');
+ await p.keyboard.press('d');
+ await p.waitForSelector('#review[open]');
+ await p.close();
+});
