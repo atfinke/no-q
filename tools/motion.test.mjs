@@ -26,6 +26,24 @@ test('local easing covers equal distance in equal time at 60 and 120 Hz',()=>{
  const steps=hz=>{let x=0;for(let n=0;n<hz/5;n++)x+=(100-x)*gain(.39,1000/hz);return x};
  assert(Math.abs(steps(60)-steps(120))<1e-10);
 });
+test('a drag moves on the first frame and keeps pace at 60 and 120 Hz',async()=>{
+ const {cap}=await import('../dist/board.mjs');
+ const source=html.slice(html.indexOf('function dragStep('),html.indexOf('function steer('));
+ const {dragStep,spring}=new Function('cap',source+'return {dragStep,spring};')(cap);
+ for(const [stiffness,limit] of [[44,.042],[24,.035]]){
+  function position(hz){
+   let x=0,v=0,previous;
+   for(let frame=0;frame<=hz/20;frame++){
+    const now=frame*1000/hz;
+    [x,v]=spring(x,v,60,dragStep(now,previous,limit),stiffness);
+    if(frame===0)assert(x>3&&x<12,'first frame should visibly move without snapping');
+    previous=now;
+   }
+   return x;
+  }
+  assert(Math.abs(position(60)-position(120))<1e-9);
+ }
+});
 test('a moving die preserves velocity when its target changes',()=>{
  const start=html.indexOf('function spring('),end=html.indexOf('function steer(',start);
  const spring=new Function(html.slice(start,end)+'return spring;')();
@@ -93,6 +111,27 @@ test('a buffered drag never takes a tile back from its new owner',()=>{
   assert(!canRender('B','A',prior,true));
   assert(canRender('B','B',prior,true));
  }
+});
+
+test('slow pointer samples accumulate past the jitter threshold',()=>{
+ const source=html.slice(html.indexOf('function presence('),html.indexOf('function cursorPayload('));
+ let updates=0;
+ const move=new Function('pokeRoom',`
+  const roomState={},boardLeft=0,boardTop=0,boardW=400,boardH=800,originX=0,originY=0,scale=1,cell=60;
+  let lastCursor=null;
+ `+source+'return presence;')(()=>updates++);
+ const point=x=>({clientX:x,clientY:400});
+ move(point(200),true);
+ move(point(201),true);
+ move(point(200),true);
+ assert.equal(updates,1);
+ for(let x=201;x<=260;x++)move(point(x),true);
+ assert(updates>1,'a full cell of movement must reach the peer even in one-pixel samples');
+ const held=updates;
+ move(point(260),true);
+ move(point(260),false);
+ move(point(260),false);
+ assert.equal(updates,held+1);
 });
 
 test('the broadcast cursor follows the same finger as its tile through multi-touch',()=>{
