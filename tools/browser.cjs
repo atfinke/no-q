@@ -27,6 +27,56 @@ async function post(i,op,data={}){
  return response.json();
 }
 
+test('offline validation or save retries without reopening Records',{timeout:30000},async()=>{
+ for(const failure of ['save','wordlist','storage']){
+  const p=await browser.newPage({viewport:{width:375,height:780},reducedMotion:'reduce'});
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));
+  let saves=0,fail=true;
+  await p.addInitScript(board=>localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice:board})),board);
+  await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+  if(failure==='storage')await p.addInitScript(()=>{
+   const set=Storage.prototype.setItem;
+   Storage.prototype.setItem=function(key,value){
+    if(key.startsWith('qless-outbox:'))throw Error('Storage full');
+    return set.call(this,key,value);
+   };
+  });
+  await p.route('**/wordlist.txt*',r=>fail&&failure==='wordlist'?r.abort():r.continue());
+  await p.route('**/api/history',async r=>{
+   if(r.request().postDataJSON().op==='save'){
+    if(fail&&failure!=='wordlist')return r.abort();
+    saves++;
+   }
+   return r.continue();
+  });
+  await p.goto(base);
+  await p.waitForTimeout(1200);
+  if(await p.locator('#keep-playing').isVisible())await p.click('#keep-playing');
+  await p.click('#history-open');
+  await p.click('#history-records');
+  await p.waitForSelector('.record-totals',{timeout:4000});
+  assert.doesNotMatch(await p.innerText('#personal-records'),/waiting to save|solutions/i);
+  if(failure==='storage'){
+   assert.match(await p.innerText('#personal-records'),/keep this tab open/i);
+   assert(await p.getByRole('button',{name:'Try Again'}).isVisible());
+  }else assert.equal(await p.locator('.record-error').count(),0);
+  if(failure==='save')assert.equal(await p.innerText('.record-totals strong'),'1');
+
+  await p.screenshot({path:'.qa/'+failure+'-after.png'});
+  fail=false;
+  const saved=p.waitForResponse(r=>r.url().endsWith('/api/history')&&r.request().postDataJSON().op==='save'&&r.ok());
+  await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await saved;
+  await p.waitForSelector('.record-error',{state:'detached'});
+  await p.waitForSelector('.record-row',{timeout:4000});
+  assert.equal(await p.locator('.record-totals strong').first().innerText(),'1');
+  assert.equal(saves,1);
+
+  assert.deepEqual(errors,[]);
+  await p.close();
+ }
+});
+
 test('independent profiles respect time preferences',{timeout:30000},async()=>{
  const errors=[];
  const ctx=async (i,width)=>{

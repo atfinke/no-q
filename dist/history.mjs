@@ -1,7 +1,7 @@
 import {personalRecords} from './records.mjs';
 import {setupImport} from './import.mjs';
 import {fitPanel} from './panel.mjs';
-import {arrangementKey} from './rules.mjs';
+import {arrangementKey,wordsOnBoard} from './rules.mjs';
 import {drawBoard,openShare,timeLabel as duration} from './share.mjs';
 
 export function newId(){
@@ -14,6 +14,7 @@ export function deviceId(storage){
  if(/^[a-f0-9]{32}$/.test(current))return current;
  const id=newId();
  storage.setItem(key,id);
+ if(storage.getItem(key)!==id)throw Error('Storage unavailable');
  return id;
 }
 
@@ -21,11 +22,15 @@ export function deviceId(storage){
 // Persist before sending so a reroll, offline session or reload cannot lose a win.
 export function createArchive(storage,send){
  const prefix='qless-outbox:';
- const pending=new Map();
+ const pending=new Map(),volatile=new Set();
+ let revision=0;
  try{
   for(const key of Object.keys(storage)){
    if(!key.startsWith(prefix))continue;
-   try{pending.set(key,JSON.parse(storage.getItem(key)))}catch{}
+   try{
+    const item=JSON.parse(storage.getItem(key));
+    if(item?.op==='save'&&item.gameId&&Number.isFinite(item.solvedAt))pending.set(key,item);
+   }catch{}
   }
  }catch{}
  const inFlight=new Map();
@@ -33,7 +38,7 @@ export function createArchive(storage,send){
   return Promise.all([...pending].map(([key,item])=>{
    if(!inFlight.has(key)){
     const task=send(item).then(()=>{
-     pending.delete(key);
+     pending.delete(key);volatile.delete(key);revision++;
      try{storage.removeItem(key)}catch{}
     }).catch(()=>{}).finally(()=>inFlight.delete(key));
     inFlight.set(key,task);
@@ -47,11 +52,33 @@ export function createArchive(storage,send){
   const key=prefix+gameId+':'+arrangementKey(board);
   if(!pending.has(key)){
    pending.set(key,item);
-   try{storage.setItem(key,JSON.stringify(item))}catch{}
+   try{storage.setItem(key,JSON.stringify(item))}catch{volatile.add(key)}
   }
   return flush();
  }
- const list=offset=>send({op:'list',offset});
+ // Show locally saved wins while the server catches up. Keep the server
+ // offsets and cached records independent of this temporary merged view.
+ function withLocal(games){
+  if(!pending.size)return games;
+  const merged=new Map(games.map(g=>[g.gameId,g]));
+  for(const {gameId,board,solvedAt,elapsedMs} of pending.values()){
+   if(!Array.isArray(board)||board.length!==12||!board.every(d=>d&&/^[A-Z]$/.test(d.letter)
+    &&Number.isSafeInteger(d.x)&&Number.isSafeInteger(d.y)))continue;
+   const {complete,words}=wordsOnBoard(board);
+   if(!complete)continue;
+   const game=merged.get(gameId)??{gameId,mode:'solo',solutions:[]};
+   const key=arrangementKey(board);
+   if(game.solutions.some(s=>arrangementKey(s.board)===key))continue;
+   const local={board,words:words.map(w=>w.word),mode:'solo',participants:[],solvedAt,elapsedMs};
+   const solutions=[...game.solutions,local].sort((a,b)=>a.solvedAt-b.solvedAt);
+   merged.set(gameId,{...game,solutions});
+  }
+  return [...merged.values()].sort((a,b)=>b.solutions.at(-1).solvedAt-a.solutions.at(-1).solvedAt);
+ }
+ async function list(offset){
+  const result=await send({op:'list',offset});
+  return {...result,offset:offset+result.games.length,games:offset?result.games:withLocal(result.games)};
+ }
  // Keep a session-only index, never an independent set of counters. On
  // subsequent solves only the new layouts need to cross the network.
  const byId=new Map();
@@ -70,13 +97,14 @@ export function createArchive(storage,send){
  async function sync(refresh){
   if(refresh||!attempts)attempts=await readAttempts();
   for(;;){
+   const before=revision;
    const {entries,more}=await send({op:'records',offset});
    for(const {gameId,letters,solution} of entries){
     if(!byId.has(gameId))byId.set(gameId,{gameId,letters,solutions:[]});
     byId.get(gameId).solutions.push(solution);
    }
    offset+=entries.length;
-   if(!more||!entries.length)return [...byId.values(),...attempts];
+   if(!more&&before===revision)return withLocal([...byId.values(),...attempts]);
   }
  }
  function all(refreshAttempts=true){
@@ -86,10 +114,11 @@ export function createArchive(storage,send){
   reading=reading.then(read,read);
   return reading;
  }
- function savePhysical(gameId,board,solvedAt){
-  return send({op:'save',gameId,mode:'physical',board,solvedAt,elapsedMs:null});
+ async function savePhysical(gameId,board,solvedAt){
+  await send({op:'save',gameId,mode:'physical',board,solvedAt,elapsedMs:null});
+  revision++;
  }
- return {record,flush,savePhysical,all,list,get unsaved(){return pending.size}};
+ return {record,flush,savePhysical,all,list,get unsaved(){return pending.size},get volatile(){return volatile.size}};
 }
 
 function node(tag,className,text){
@@ -160,6 +189,7 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
  const add=get('history-add'),importer=get('import-board'),records=get('personal-records');
  const tabs=[['games','history-saved'],['challenges','challenge-recent'],['records','personal-records']];
  let recordRequest=0;
+ const atRisk='Couldn’t save. Keep this tab open and retry.';
  function selectTab(name){
   for(const [tab,section] of tabs){
    get('history-'+tab).setAttribute('aria-pressed',String(tab===name));
@@ -271,12 +301,23 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
    if(clockVisible()&&fastest)metric('Fastest Solo',fastest,duration(fastest.value));
    if(clockVisible()&&fastestChallenge)metric('Fastest Challenge',fastestChallenge,duration(fastestChallenge.value));
   }else records.append(node('p','records-empty','Solve a game to set a record.'));
+  if(archive.volatile)recordWarning(atRisk);
+ }
+ function recordWarning(text){
+  const again=node('button','panel-action','Try Again');
+  again.onclick=retryLoad;
+  const warning=node('div','record-error');
+  warning.setAttribute('role','alert');
+  warning.append(node('p','records-empty',text),again);
+  records.append(warning);
  }
  async function loadRecords(){
   const id=++recordRequest;
-  records.replaceChildren();
+  const populated=!!records.querySelector('.record-totals');
+  if(!populated)records.replaceChildren();
+  else records.querySelector('.record-error')?.remove();
   const slow=setTimeout(()=>{
-   if(recordRequest===id)records.textContent='Loading records…';
+   if(!populated&&recordRequest===id)records.textContent='Loading records…';
   },180);
   try{
    await archive.flush();
@@ -286,9 +327,8 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
    else fitPanel(dialog,()=>renderRecords(data));
   }catch{
    if(recordRequest!==id)return;
-   const again=node('button','panel-action','Try Again');
-   again.onclick=loadRecords;
-   records.replaceChildren(node('p','records-empty','Couldn’t load your records.'),again);
+   if(!populated)records.replaceChildren();
+   recordWarning(archive.volatile?atRisk:'Couldn’t load your records.');
   }finally{clearTimeout(slow)}
  }
  const editor=setupImport(importer,dialog,title,dictionary,async(board,words,gameId,solvedAt,signal)=>{
@@ -337,12 +377,12 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
    lastDay=day;
    rows.append(row(game));seen.add(game.gameId);
   }
-  offset+=result.games.length;
+  offset=result.offset??result.games.length;
   more.hidden=!result.more;
   status.textContent=seen.size?'':'No games yet. Shared rolls are in Challenges.';
   if(!seen.size)status.prepend(glyph('history-open'));
-  retry.hidden=!archive.unsaved;
-  if(archive.unsaved)status.textContent='Some solutions are waiting to save.';
+  retry.hidden=!archive.volatile;
+  if(archive.volatile)status.textContent=atRisk;
  }
  async function load(reset){
   const id=++request;
@@ -366,7 +406,7 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
   }catch{
    if(id!==request)return;
    fitPanel(dialog,()=>{
-    status.textContent=archive.unsaved?'Your solution is waiting to save.':navigator.onLine?'Couldn’t load your games.':'You’re offline.';
+    status.textContent=archive.volatile?atRisk:navigator.onLine?'Couldn’t load your games.':'You’re offline.';
     more.hidden=true;retry.hidden=false;
    });
   }finally{
@@ -392,11 +432,26 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
   challenges.recent(get('challenge-recent'));
  };
  more.onclick=()=>load(false);
- retry.onclick=()=>load(true);
+ function refresh(){
+  if(!dialog.open||list.hidden)return archive.flush();
+  if(records.hidden){recordRequest++;records.replaceChildren()}
+  else loadRecords();
+  return load(true);
+ }
+ async function retryLoad(){
+  if(dictionary.waiting())await dictionary.retry();
+  refresh();
+ }
+ retry.onclick=retryLoad;
+ window.addEventListener('online',refresh);
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&(archive.unsaved||dictionary.waiting()||dialog.open))refresh();
+ });
  get('history-done').onclick=()=>dialog.close();
  dialog.onclose=()=>{
   if(dialog.open)return;
   request++;recordRequest++;
   editor.close();
  };
+ return refresh;
 }

@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createArchive,deviceId,newId} from '../dist/history.mjs';
+import {personalRecords} from '../dist/records.mjs';
 import {localDB} from './local-db.mjs';
 import worker from '../dist/server/index.js';
 
@@ -66,6 +67,72 @@ test('the preview database reopens with existing games and migrations intact',as
  assert.equal(games.length,1);
  assert.equal(games[0].gameId,gameId);
  assert.deepEqual(games[0].solutions[0].words,['SKATE','SNOWBALL']);
+ const archive=createArchive(new Store(),visit);
+ await archive.savePhysical(newId(),board,Date.now());
+ const records=personalRecords(await createArchive(new Store(),visit).all());
+ assert.equal(records.fastest.value,7000);
+ assert.equal(records.games,2);
+ assert.equal(records.longest.ties,2);
+});
+
+test('a write completed during a records read is included before resolving the read',async()=>{
+ const page=Promise.withResolvers(),started=Promise.withResolvers();
+ const archive=createArchive(new Store(),async body=>{
+  if(body.op==='attempts')return {games:[]};
+  if(body.op==='save')return {saved:true};
+  if(!started.done){started.done=true;started.resolve();return page.promise}
+  assert.equal(body.offset,0);
+  return {entries:[{gameId:'fresh',solution:{}}]};
+ });
+ const read=archive.all();
+ await started.promise;
+ await archive.record(newId(),snapshot(),100,null);
+ page.resolve({entries:[],more:false});
+ assert.equal((await read)[0].gameId,'fresh');
+});
+
+test('storage failure is distinguishable from a durable queued save',async()=>{
+ const storage=new Store(),key=deviceId(storage);
+ storage.setItem=()=>{throw Error('Full')};
+ assert.equal(deviceId(storage),key);
+ const archive=createArchive(storage,async()=>{throw Error('offline')});
+ await archive.record(newId(),snapshot(),1234,123);
+ assert.equal(archive.volatile,1);
+ assert.throws(()=>deviceId({getItem:()=>null,setItem:()=>{}}));
+});
+
+test('a queued win appears once through reload, a lost response and the next page',async()=>{
+ const store=new Store(),gameId=newId();
+ const positions=[[6,2],[5,1],[1,2],[3,2],[7,2],[0,2],[5,3],[4,2],[5,0],[2,2],[5,2],[5,4]];
+ const board=snapshot().map((d,i)=>({...d,x:positions[i][0]*60,y:positions[i][1]*60}));
+ const solution={board,mode:'solo',solvedAt:500,elapsedMs:100};
+ const previous={gameId:newId(),solutions:[{...solution,solvedAt:100}]};
+ let saved=false,ack=false;
+ const send=async body=>{
+  if(body.op==='save'){
+   if(!ack)throw Error('Lost response');
+   return {};
+  }
+  if(body.op==='attempts')return {games:[]};
+  if(body.op==='records')return {entries:saved&&!body.offset?[{gameId,solution}]:[]};
+  assert.equal(body.op,'list');
+  if(body.offset)return {games:[previous]};
+  return {games:saved?[{gameId,solutions:[solution]}]:[previous],more:true};
+ };
+ await createArchive(store,send).record(gameId,board,500,100);
+ const archive=createArchive(store,send);
+ const first=await archive.list(0);
+ assert.deepEqual(first.games.map(g=>g.gameId),[gameId,previous.gameId]);
+ assert.equal(first.offset,1);
+ assert.equal((await archive.list(first.offset)).games.length,1);
+ assert.equal(personalRecords(await archive.all()).games,1);
+ saved=true;
+ assert.equal((await archive.list(0)).games[0].solutions.length,1);
+ assert.equal((await archive.all())[0].solutions.length,1);
+ ack=true;
+ await archive.flush();
+ assert.equal(archive.unsaved,0);
+ assert.equal((await archive.all())[0].solutions.length,1);
 });
 
 test('records sync spans older pages, appends later layouts once and stays private',async t=>{

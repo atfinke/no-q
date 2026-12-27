@@ -87,6 +87,9 @@ export function createChallenges(headers,storage,clockVisible){
  function remember(key,value){
   try{storage?.setItem(key,value)}catch{}
  }
+ window.addEventListener('online',()=>{
+  for(const [code,entry] of pending)if(!entry.task)submit(code);
+ });
  function failed(retry,title='Challenge Unavailable'){
   show(navigator.onLine?title:'You’re Offline',[
    button('challenge-retry','Try Again',retry,true)]);

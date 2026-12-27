@@ -4,8 +4,8 @@ function getDictionary(){
   if(!r.ok)throw Error('Word list unavailable');
   return r.text();
  }).then(t=>{
+  if(!t.trim())throw Error('Incomplete word list');
   const set=new Set(t.trim().toUpperCase().split(/\s+/));
-  if(!set.size)throw Error('Incomplete word list');
   return set;
  }).catch(e=>{dictionary=undefined;throw e});
 }

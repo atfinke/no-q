@@ -569,8 +569,9 @@ const archive=createArchive(storage,async body=>{
  return response.json();
 });
 const challenges=createChallenges(headers,storage,()=>clockOn);
-setupHistory(archive,()=>clockOn,!!storage,challenges,{lookupWords,resolvePhoto});
-window.addEventListener('online',archive.flush);
+const refreshHistory=setupHistory(archive,()=>clockOn,!!storage,challenges,{
+ lookupWords,resolvePhoto,waiting:()=>retryCheck===autoRun,retry:retryValidation
+});
 void archive.flush();
 let gameId=newId();
 const definitions=createDefinitionPreloader(lookupWords);
@@ -1062,16 +1063,25 @@ $('review').addEventListener('close',()=>{
  stopConfetti();
 });
 // Keep the completion time at the actual drop if the dictionary needs a retry.
-let autoRun=0,settledAt=0;
+let autoRun=0,settledAt=0,retryCheck;
+function retryValidation(){
+ if(!document.hidden&&retryCheck===autoRun)return autoCheckSolo(settledAt);
+}
+window.addEventListener('online',retryValidation);
+document.addEventListener('visibilitychange',retryValidation);
 function finishSolo(signature,at){
+ retryCheck=undefined;
  const fresh=!soloWins.has(signature);
  let best;
  if(fresh){
   const duration=clockEnd===null?Math.max(0,at-clockStart):null;
-  if(challengeCode)void challenges.submit(challengeCode,dice,duration);
+  if(challengeCode){
+   void challenges.submit(challengeCode,dice,duration);
+  }
   else{
    const board=dice.map(d=>({...d})),id=gameId;
    const saved=archive.record(id,board,at,duration);
+   if($('history-dialog').open)refreshHistory();
    // A slow or unavailable history service must never delay the solve.
    best=saved.then(()=>archive.all(false)).catch(()=>[]).then(games=>highlights(games,id,board,at,duration,clockOn)[0]);
   }
@@ -1079,14 +1089,14 @@ function finishSolo(signature,at){
  }
  offerShare(dice,signature===soloWins.values().next().value&&clockEnd!==null?Math.max(0,clockEnd-clockStart):null,fresh,best);
 }
-async function autoCheckSolo(){
+async function autoCheckSolo(at=Date.now()){
  const run=++autoRun;
  if(roomState)return;
  clearShare();
  if(staging||active.size||rolling)return;
  const {complete,words}=wordsOnBoard(dice);
  if(!complete){definitions.schedule(words);return}
- settledAt=Date.now();
+ settledAt=at;
  const signature=arrangementKey(dice);
 
  try{
@@ -1096,7 +1106,13 @@ async function autoCheckSolo(){
    definitions.schedule(words);return;
   }
   finishSolo(signature,settledAt);
- }catch{/* Manual Check can still retry the word list. */}
+ }catch{
+  if(run===autoRun){
+   retryCheck=run;
+   msg('Word list unavailable. Reconnect or use Word Check to retry.');
+   if($('history-dialog').open)refreshHistory();
+  }
+ }
 }
 let openingResult=null;
 const resultBody=$('review').querySelector('.panel-body');
