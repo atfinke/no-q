@@ -43,7 +43,7 @@ body:has(#rooms[open]) #mode-solo{background:transparent;color:#c6d2c9}
 :is(#room-count,#challenge-count) svg{width:15px;height:15px;fill:currentColor;flex:none}
 #clock{padding:5px 9px;border:1px solid var(--line);border-radius:9px;color:var(--muted);font-variant-numeric:tabular-nums;font-weight:700;line-height:1.2;pointer-events:none}
 #clock.solved{background:var(--mint);color:var(--ink);border-color:var(--mint)}
-#clock-toggle[aria-pressed="true"]{color:var(--mint)}
+#clock-toggle[aria-pressed="true"],#shortcuts-toggle[aria-pressed="true"]{color:var(--mint)}
 h1{display:flex;align-items:center;gap:.24em;margin:0;font-size:1.35rem;font-weight:820;letter-spacing:-.055em}
 @media(max-width:360px){
  .topbar{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
@@ -77,6 +77,12 @@ h1{display:flex;align-items:center;gap:.24em;margin:0;font-size:1.35rem;font-wei
 #roll::after{content:"";position:absolute;pointer-events:none;left:50px;width:1px;height:18px;background:#486055}
 .icon-only .label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .toolbar .icon{width:20px;height:20px}
+#shortcuts-toggle[aria-pressed="false"]{color:var(--muted)}
+#shortcuts-toggle[aria-pressed="true"] .shortcut-off{display:none}
+@media(hover:hover) and (pointer:fine){
+ .toolbar [aria-keyshortcuts]{position:relative}
+ .toolbar [aria-keyshortcuts]::after{content:attr(aria-keyshortcuts);position:absolute;right:2px;bottom:1px;font-size:.625rem;font-weight:750;color:#d7e5d8;line-height:1}
+}
 @media(max-width:330px){.toolbar{gap:2px}}
 .control{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;border:1px solid transparent;border-radius:9px;padding:7px 11px;font-size:.875rem;font-weight:690;background:transparent;color:#f5f4e9;cursor:pointer;white-space:nowrap;text-decoration:none}
 .control:disabled{color:#84988d}
@@ -493,8 +499,9 @@ body:has(#review[open][data-review-state=solved]) #table .die{visibility:hidden}
 <button id="clock-toggle" class="control icon-only" type="button" title="Hide Timer" aria-label="Timer" aria-pressed="true"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M10 2h4m-2 7v4l3 2"/></svg><span class="label">Show timer</span></button>
 <button id="check" class="control icon-only" type="button" title="Word Check" aria-label="Word Check" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6.7c-2.6-2.4-5.5-2.9-9-1.6v13.2c3.5-1.3 6.4-.8 9 1.6 2.6-2.4 5.5-2.9 9-1.6V5.1c-3.5-1.3-6.4-.8-9 1.6Zm0 0v13.2"/><path d="M6.5 9.2c1.1-.1 2.1.2 3 .8m5 0c.9-.6 1.9-.9 3-.8"/></svg></button>
 <button class="control icon-only" type="button" id="history-open" aria-label="Game History" title="Game History" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="9" width="19" height="12.5" rx="2.8"/><path d="M5 6h14M8 3h8"/></svg></button>
+<button class="control icon-only" type="button" id="shortcuts-toggle" aria-label="Keyboard shortcuts" aria-describedby="shortcut-help" aria-pressed="true" title="Keyboard shortcuts (D: Word Check, H: Game History)"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path stroke-width="2" d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 15.5h8"/><path class="shortcut-off" d="M3 3l18 18"/></svg></button>
 <button class="control icon-only" type="button" id="share-open" aria-label="Share Image" title="Share Image" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6l4-4 4 4M12 2v12M7 10H4v11h16V10h-3"/></svg></button>
-</nav></div><p id="dice-help" class="sr-only">Drag dice anywhere or use arrow keys on a focused die.</p><p id="status" class="sr-only" role="status"></p>
+</nav></div><p id="dice-help" class="sr-only">Drag dice anywhere or use arrow keys on a focused die.</p><p id="shortcut-help" class="sr-only">Use D for Word Check and H for Game History while playing. Toggle Keyboard shortcuts to disable them.</p><p id="status" class="sr-only" role="status"></p>
 </main>
 <dialog class="game-panel" id="history-dialog" aria-labelledby="history-title">
  <header class="panel-head">
@@ -574,6 +581,7 @@ body:has(#review[open][data-review-state=solved]) #table .die{visibility:hidden}
 </dialog>
 <script type="module">
 import {fitPanel,watchEdges,dismissPanel} from './panel.mjs';
+import {setupShortcuts} from './shortcuts.mjs';
 for(const dialog of document.querySelectorAll('.game-panel'))watchEdges(dialog);
 import {wordsOnBoard,arrangementKey,validatedWins} from "./rules.mjs";
 import {definitionFor,createDefinitionPreloader,resultDefinition,reviewGroups} from "./definitions.mjs";
@@ -2084,6 +2092,8 @@ if(roomId()){
  }
 }else autoCheckSolo();
 }
+setupShortcuts(document,storage,()=>!dice.length||active.size>0||!!rolling||staging||
+ document.querySelector('main').inert||!!document.querySelector('dialog[open]'));
 window.addEventListener('load',()=>{
  const warm=()=>{lookupWords([]).catch(()=>{})};
  if('requestIdleCallback' in window)requestIdleCallback(warm,{timeout:700});else setTimeout(warm,0);
