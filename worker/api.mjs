@@ -274,8 +274,17 @@ export async function challengeApi(req,db,isSolved=()=>false,wait=()=>{}){
  if(op==='start'){
   if(owner)return error('You created this challenge.',409);
   if(a.showTime!==undefined&&typeof a.showTime!=='boolean')return error('Invalid timer setting.',400);
-  await query('INSERT OR IGNORE INTO qattempts (code,device,name,started_at,show_time,board_id) VALUES (?,?,?,?,?,?)',
+  const entry=await query('INSERT OR IGNORE INTO qattempts (code,device,name,started_at,show_time,board_id) VALUES (?,?,?,?,?,?)',
    code,device,name,now,a.showTime===false?0:1,random()).run();
+  // A first accepted start is play. A preview, resume or retry is not.
+  // Store one day per analytics profile without retaining a link to the
+  // invitation, history credential, player name, board or precise start time.
+  if(entry.meta.changes && hex(a.profile,32) && a.profile!==code && a.profile!==req.headers.get('X-Qless-Device')){
+   const day=now-now%DAY;
+   wait(query("INSERT OR IGNORE INTO qmetrics (mode,id,started,rev,detail) VALUES ('challenge',?,?,1,?)",
+    a.profile+'-'+day,day,JSON.stringify({v:1,profile:a.profile})).run()
+    .catch(()=>console.warn('challenge_metric_failed')));
+  }
  }
  const attempt=await query('SELECT board_id,started_at,show_time,detail IS NOT NULL AS solved FROM qattempts WHERE code=? AND device=?',code,device).first();
  const startedAt=attempt?.started_at??null,solved=owner||!!attempt?.solved;

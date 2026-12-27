@@ -33,7 +33,7 @@ function timeOption(label,checked){
  return option;
 }
 
-export function createChallenges(headers,storage,clockVisible){
+export function createChallenges(headers,storage,clockVisible,profile){
  const dialog=$('challenge-dialog'),body=$('challenge-body'),back=$('challenge-back');
  back.append(icon('history-back'));
  let run=0,landing=false,poll,returnTo,feed=0,stopTracking,preload;
@@ -454,7 +454,7 @@ export function createChallenges(headers,storage,clockVisible){
     try{
      action.disabled=true;
      const choice=values();
-     const roll=await request({op:'start',code,...choice});
+     const roll=await request({op:'start',code,...choice,profile});
      if(current!==run||(!dialog.open&&preview.startedAt==null))return;
      if(preview.startedAt==null)save(choice);
      attemptStart=roll.startedAt;
