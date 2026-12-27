@@ -56,7 +56,19 @@ export function createArchive(storage,send){
  // subsequent solves only the new layouts need to cross the network.
  const byId=new Map();
  let offset=0,reading=Promise.resolve();
- async function sync(){
+ let attempts;
+ async function readAttempts(){
+  const result=[];
+  let after=null;
+  do{
+   const page=await send({op:'attempts',after});
+   result.push(...page.games);
+   after=page.next;
+  }while(after);
+  return result;
+ }
+ async function sync(refresh){
+  if(refresh||!attempts)attempts=await readAttempts();
   for(;;){
    const {entries,more}=await send({op:'records',offset});
    for(const {gameId,letters,solution} of entries){
@@ -64,13 +76,14 @@ export function createArchive(storage,send){
     byId.get(gameId).solutions.push(solution);
    }
    offset+=entries.length;
-   if(!more||!entries.length)return [...byId.values()];
+   if(!more||!entries.length)return [...byId.values(),...attempts];
   }
  }
- function all(){
+ function all(refreshAttempts=true){
   // A save can land during a previous read. Always start after that
   // read advances the offset, even when it only fetched a partial page.
-  reading=reading.then(sync,sync);
+  const read=()=>sync(refreshAttempts);
+  reading=reading.then(read,read);
   return reading;
  }
  function savePhysical(gameId,board,solvedAt){
@@ -146,7 +159,7 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
  const seen=new Set();
  const add=get('history-add'),importer=get('import-board'),records=get('personal-records');
  const tabs=[['games','history-saved'],['challenges','challenge-recent'],['records','personal-records']];
- let recordRequest=0,completeHistory;
+ let recordRequest=0;
  function selectTab(name){
   for(const [tab,section] of tabs){
    get('history-'+tab).setAttribute('aria-pressed',String(tab===name));
@@ -157,10 +170,7 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
  for(const [name] of tabs)get('history-'+name).onclick=()=>{
   fitPanel(dialog,()=>{
    selectTab(name);
-   if(name==='records'&&!records.childElementCount){
-    if(completeHistory)renderRecords(personalRecords(completeHistory));
-    else loadRecords();
-   }
+   if(name==='records'&&!records.childNodes.length)loadRecords();
   });
  };
  const glyph=id=>get(id).querySelector('svg').cloneNode(true);
@@ -221,7 +231,7 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
   thumb.setAttribute('aria-hidden','true');
   meta.append(node('strong','',wordLabel(first.words)),
    node('span','game-when',modeLabel(game)+' · '+clockLabel.format(when)));
-  if(n>1)meta.append(node('span','game-count',n+' solutions'));
+  if(n>1)meta.append(node('span','game-count',n+' layouts'));
   btn.append(thumb,meta);
   appendSolveTime(btn,first,clockVisible());
   btn.onclick=()=>{
@@ -236,11 +246,7 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
  }
  function renderRecords(data){
   const totals=node('div','record-totals');
-  for(const [label,count] of [['Games solved',data.games],['Solutions',data.solutions]]){
-   const group=node('div','');
-   group.append(node('strong','',count.toLocaleString()),node('span','',label));
-   totals.append(group);
-  }
+  totals.append(node('strong','',data.games.toLocaleString()),node('span','','Games solved'));
   records.replaceChildren(totals);
   function metric(label,item,value){
    const button=node('button','record-row');
@@ -258,19 +264,13 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
    records.append(button);
   }
   if(data.games){
-   const {longest,fewest,twoWord,fastest}=data;
+   const {longest,fewest,twoWord,fastest,fastestChallenge}=data;
    metric('Longest word',longest,longest.value[0]+longest.value.slice(1).toLowerCase());
    metric('Fewest words',fewest,fewest.value);
    metric('Two-word games',twoWord,twoWord?.value??0);
    if(clockVisible()&&fastest)metric('Fastest Solo',fastest,duration(fastest.value));
-  }else records.append(node('p','records-empty','Solve a game or add a physical board to set a record.'));
-  if(data.together.games){
-   const {games,solutions}=data.together;
-   const group=node('div','shared-totals');
-   group.append(node('strong','','Together'),node('span','',
-    games+(games===1?' game':' games')+' · '+solutions+(solutions===1?' solution':' solutions')));
-   records.append(group);
-  }
+   if(clockVisible()&&fastestChallenge)metric('Fastest Challenge',fastestChallenge,duration(fastestChallenge.value));
+  }else records.append(node('p','records-empty','Solve a game to set a record.'));
  }
  async function loadRecords(){
   const id=++recordRequest;
@@ -328,7 +328,6 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
  };
  function renderGames(result,reset){
   if(reset){
-   completeHistory=result.more?null:result.games;
    rows.replaceChildren();seen.clear();offset=0;lastDay=null;
   }
   for(const game of result.games){
@@ -340,7 +339,7 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
   }
   offset+=result.games.length;
   more.hidden=!result.more;
-  status.textContent=seen.size?'':'No saved games yet.';
+  status.textContent=seen.size?'':'No games yet. Shared rolls are in Challenges.';
   if(!seen.size)status.prepend(glyph('history-open'));
   retry.hidden=!archive.unsaved;
   if(archive.unsaved)status.textContent='Some solutions are waiting to save.';
@@ -382,7 +381,7 @@ export function setupHistory(archive,clockVisible,durable,challenges,dictionary)
  if(!durable)get('history-device').textContent='Storage unavailable. History lasts until this tab closes.';
  get('history-open').onclick=()=>{
   if(dialog.open)return;
-  records.replaceChildren();completeHistory=null;
+  records.replaceChildren();
   showList();selectTab('games');
   rows.replaceChildren();status.textContent='';
   more.hidden=retry.hidden=true;

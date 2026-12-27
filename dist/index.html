@@ -1073,7 +1073,7 @@ function finishSolo(signature,at){
    const board=dice.map(d=>({...d})),id=gameId;
    const saved=archive.record(id,board,at,duration);
    // A slow or unavailable history service must never delay the solve.
-   best=saved.then(()=>archive.all()).catch(()=>[]).then(games=>highlights(games,id,board,at,duration,clockOn)[0]);
+   best=saved.then(()=>archive.all(false)).catch(()=>[]).then(games=>highlights(games,id,board,at,duration,clockOn)[0]);
   }
   soloWins.add(signature);finishClock(at,true);storeClock();
  }

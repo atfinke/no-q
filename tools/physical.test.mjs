@@ -129,3 +129,31 @@ test('a shared import is private until a guest solves the same roll and only the
  assert.equal(solutions[1].mode,undefined);
  assert(Number.isSafeInteger(solutions[1].elapsedMs));
 });
+
+test('only accepted guest solves enter private records, with no invite code or hidden duration',async t=>{
+ const {call}=setup(t);
+ const attempts={op:'attempts'};
+ await call('history',imported);
+ const {code}=await call('challenge',{op:'create',board,mode:'physical'});
+ await call('challenge',{op:'start',code,showTime:false},guest);
+ assert.deepEqual((await call('history',attempts,guest)).games,[]);
+ const submit={op:'submit',code,board:other};
+ await call('challenge',submit,guest);
+ await call('challenge',{...submit,board},guest);
+ const page=await call('history',attempts,guest);
+ assert.equal(page.games.length,1);
+ assert.equal(page.next,null);
+ assert(!JSON.stringify(page).includes(code));
+ const [mine]=page.games[0].solutions;
+ assert.equal(mine.mode,'challenge');
+ assert.equal(mine.timeHidden,true);
+ assert.equal(mine.elapsedMs,null);
+ assert.deepEqual(mine.board,other);
+ assert.deepEqual((await call('history',attempts)).games,[]);
+ assert.deepEqual((await call('history',attempts,'d'.repeat(32))).games,[]);
+ assert.deepEqual((await call('history',list,guest)).games,[]);
+ const row=(await call('challenge',list,guest)).challenges[0];
+ assert.equal(row.mode,'physical');
+ assert.deepEqual(row.myResult,{timeHidden:true,elapsedMs:null});
+ await call('history',{...attempts,after:'invalid'},guest,400);
+});

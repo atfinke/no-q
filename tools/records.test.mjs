@@ -14,7 +14,7 @@ const solve=(board,solvedAt,elapsedMs=null,mode='solo')=>({board,solvedAt,elapse
 const game=(gameId,...solutions)=>({gameId,mode:solutions[0].mode,solutions});
 
 test('empty and incomplete histories have no records',()=>{
- const empty={games:0,solutions:0,longest:null,fewest:null,twoWord:null,fastest:null,together:{games:0,solutions:0}};
+ const empty={games:0,solutions:0,longest:null,fewest:null,twoWord:null,fastest:null,fastestChallenge:null};
  assert.deepEqual(personalRecords([]),empty);
  assert.deepEqual(personalRecords([game('a',solve(crossing.slice(1),100),solve(read('FLIGHT','','FOREST'),200))]),empty);
 });
@@ -60,18 +60,20 @@ test('earliest tied layout is shown first, even if the history page was delivere
   assert.deepEqual(records[name].matches.map(entry=>entry.game),expected);
 });
 
-test('cooperative layouts and challenges stay separate, physical layouts only earn word records',()=>{
+test('private challenges earn independent records, physical layouts only earn word records',()=>{
  const solo=solve(three,10,5);
  const mixed=game('a',solve(crossing,20,null,'together'),solo);
  const coop=game('b',solve(crossing,30,1,'together'),solve(alternate,31,null,'together'));
  const invite=game('c',solve(crossing,40,2,'challenge'));
  const photo=game('d',solve(repeat,50,null,'physical'));
  const records=personalRecords([mixed,coop,invite,photo]);
- assert.deepEqual(records.together,{games:2,solutions:3});
- assert.equal(records.games,2);
- assert.equal(records.solutions,2);
- assert.equal(records.twoWord,null);
- assert.equal(records.longest.game,photo);
+ assert(!('together' in records));
+ assert.equal(records.games,3);
+ assert.equal(records.solutions,3);
+ assert.equal(records.twoWord.value,1);
+ assert.equal(records.longest.ties,2);
+ assert.equal(records.fastestChallenge.value,2);
+ assert.equal(personalRecords([game('e',{...solve(three,3,1,'challenge'),timeHidden:true})]).fastestChallenge,null);
  assert.equal(records.fastest.solution,solo);
  assert.equal(personalRecords([game('p',solve(three,5,3,'physical'))]).fastest,null);
 });

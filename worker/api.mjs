@@ -91,6 +91,23 @@ async function recordEntries(db,device,offset){
  `).bind(device,size+1,offset).all();
  return json({entries:results.slice(0,size).map(readSolution),more:results.length>size});
 }
+// Attempts complete in a different order from their starts. Read a fresh
+// snapshot separately from the append-only game index. Never return an invite
+// code, a creator's duplicate board, or any other participant's attempt.
+async function attemptRecords(db,device,after){
+ const size=100;
+ const {results}=await db.prepare(`
+  SELECT board_id,detail,show_time FROM qattempts
+  WHERE device=? AND detail IS NOT NULL AND board_id>? ORDER BY board_id LIMIT ?
+ `).bind(device,after,size+1).all();
+ const games=results.slice(0,size).map(row=>{
+  const {board,words,solvedAt,elapsedMs}=JSON.parse(row.detail);
+  const solution={board,words,solvedAt,mode:'challenge',participants:[],
+   elapsedMs:row.show_time?elapsedMs:null,...(!row.show_time&&{timeHidden:true})};
+  return {gameId:'challenge:'+row.board_id,solutions:[solution]};
+ });
+ return json({games,next:results.length>size?results[size-1].board_id:null});
+}
 async function listGames(db,device,offset){
  const pageSize=25;
  const {results}=await db.prepare(`
@@ -123,6 +140,10 @@ export async function historyApi(req,db,isSolved=()=>false){
  if(a instanceof Response)return a;
  const device=await deviceId(req);
  if(!device)return error('This device has no history key.',401);
+ if(a.op==='attempts'){
+  if(a.after!=null&&!hex(a.after,32))return error('Invalid page.',400);
+  return attemptRecords(db,device,a.after??'');
+ }
  if(a.op==='list'||a.op==='records'){
   const offset=a.offset??0;
   if(!Number.isSafeInteger(offset)||offset<0)return error('Invalid offset.',400);

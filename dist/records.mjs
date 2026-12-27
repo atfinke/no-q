@@ -26,25 +26,25 @@ function byTime(games){
 }
 
 export function personalRecords(games){
- const personal=new Set(),together=new Set(),pairs=new Set(),seen=new Set();
- let solutions=0,shared=0,longest=null,fewest=null,fastest=null,twoWord=null;
+ const personal=new Set(),started=new Set(),pairs=new Set(),seen=new Set();
+ let solutions=0,longest=null,fewest=null,fastest=null,fastestChallenge=null,twoWord=null;
  for(const entry of byTime(games)){
   const {game,solution}=entry,{gameId}=game;
   const mode=solution.mode??game.mode;
-  if(mode!=='solo'&&mode!=='physical'&&mode!=='together')continue;
+  if(!['solo','physical','together','challenge'].includes(mode))continue;
   const metric=measure(solution.board);
   if(!metric)continue;
   const key=gameId+':'+arrangementKey(solution.board);
   if(seen.has(key))continue;
   seen.add(key);
-  if(mode==='together'){
-   together.add(gameId);
-   shared++;
-   continue;
-  }
+  const first=!started.has(gameId);
+  started.add(gameId);
+  if(mode==='together')continue;
   const {elapsedMs}=solution;
-  if(!personal.has(gameId)&&!together.has(gameId)&&mode==='solo'&&Number.isSafeInteger(elapsedMs)&&elapsedMs>=0)
-   fastest=best(fastest,entry,elapsedMs,lower);
+  if(first&&!solution.timeHidden&&Number.isSafeInteger(elapsedMs)&&elapsedMs>=0){
+   if(mode==='solo')fastest=best(fastest,entry,elapsedMs,lower);
+   if(mode==='challenge')fastestChallenge=best(fastestChallenge,entry,elapsedMs,lower);
+  }
   personal.add(gameId);
   solutions++;
   longest=best(longest,entry,metric.longest,longer);
@@ -55,7 +55,7 @@ export function personalRecords(games){
    twoWord.value=twoWord.matches.push(entry);
   }
  }
- return {games:personal.size,solutions,longest,fewest,twoWord,fastest,together:{games:together.size,solutions:shared}};
+ return {games:personal.size,solutions,longest,fewest,twoWord,fastest,fastestChallenge};
 }
 
 // The archive can already include this exact save by the time history loads.

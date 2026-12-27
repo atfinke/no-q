@@ -69,6 +69,9 @@ test('independent profiles respect time preferences',{timeout:30000},async()=>{
  await a.click('#clock-toggle');await a.goto(url);await a.waitForSelector('.player-board');
  assert.deepEqual(await times(a),['','','']);
  await b.goto(base);await b.click('#history-open');await b.click('#history-games');await b.waitForSelector('#history-status:not(:empty)');
+ assert.match(await b.innerText('#history-status'),/Challenges/);
+ await b.click('#history-records');await b.waitForSelector('.record-row');assert.match(await b.innerText('#personal-records'),/Fastest Challenge/);
+ await b.screenshot({path:'.qa/records-phone.png'});
  await b.click('#history-challenges');await b.waitForSelector('.recent-row');
  assert.match(await b.innerText('.recent-row'),/You ·\s+\d\d:\d\d/);
  await b.screenshot({path:'.qa/recent-phone.png'});

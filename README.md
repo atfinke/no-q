@@ -39,7 +39,7 @@ For browser checks, run `npm ci`, `npx playwright install chromium` and `npm run
 
 ## Records and physical boards
 
-**Game History → Records** counts each roll once and each distinct layout once per roll. Longest word and fewest words include untimed physical games. Two-word games count once per roll, even with several qualifying layouts. Both directions count at crossings, including repeated words. Only the first timed Solo solve on a roll can set a speed record. Hiding the timer also hides speed records. Together totals appear separately and challenge times stay in Challenges.
+**Game History → Records** counts a game once, even with multiple layouts. Longest word and fewest words include physical games. Two-word games count once per roll, even with several qualifying layouts. Both directions count at crossings, including repeated words. Only the first timed Solo solve on a roll can set a Solo speed record. Your accepted challenge attempts count toward personal word and layout records. Shared challenge times have a separate speed record. Hiding the timer hides both speed records. Sharing a saved board does not count it twice. Together results remain in Games and are excluded from Records.
 
 **Real Dice** identifies an imported board in Games. Only shared durations appear, and only with the clock on. A digital guest can share a solve time for a challenge from a physical board.
 
