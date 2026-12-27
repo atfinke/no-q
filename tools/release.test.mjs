@@ -19,8 +19,28 @@ test('public rolls always draw one real face per die and expose no debug win',()
 test('the local game serves the page and a test dictionary',async()=>{
  const page=await worker.fetch(new Request('http://localhost/'),{});
  assert.equal(page.status,200);
- assert.match(await page.text(),/<title>Q-Less<\/title>/);
+ const html=await page.text();
+ assert.doesNotMatch(html,/how-open|How to play|Count plays in this tab|challenge-alert|Session stats/);
+ assert.match(html,/<title>Q-Less .*word dice game online<\/title>/);
  const words=await worker.fetch(new Request('http://localhost/wordlist.txt'),{});
  assert.equal(words.status,200);
  assert.match(await words.text(),/SNOWBALL/);
+});
+
+test('crawler metadata use the configured origin and never join a game',async()=>{
+ const code='a'.repeat(32);
+ let queries=0;
+ const read=(path,method='GET')=>worker.fetch(new Request('https://example.test'+path,{method}),{
+  DB:{prepare:()=>{queries++;throw Error('No data needed for preview images')}}
+ });
+ for(const path of ['/','/?room='+code,'/?challenge='+code,'/index.html']){
+  const page=await read(path),html=await page.text();
+  assert.equal(page.headers.has('X-Robots-Tag'),path!=='/');
+  assert.equal(html.includes('application/ld+json'),path==='/');
+  assert(!html.includes(code));
+  assert.equal((await (await read(path,'HEAD')).arrayBuffer()).byteLength,0);
+ }
+ assert.equal(queries,0);
+ assert.match(await (await read('/robots.txt')).text(),/Disallow: \/api\//);
+ assert.doesNotMatch(await (await read('/sitemap.xml')).text(),/room|challenge|api\//);
 });

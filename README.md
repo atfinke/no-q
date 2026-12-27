@@ -2,7 +2,7 @@
 
 [Play the hosted game](https://qless.j3d1.chatgpt.site/)
 
-Roll 12 letter dice and arrange them into connected words of at least three letters. Play Solo, or choose Together to share your current board in an invite-only room. Switching to Solo keeps a local copy of the settled room board and leaves others’ game untouched. Opening someone else’s invite uses their board. The book button checks words on demand, even after a win. Each new valid layout celebrates once per roll.
+A web game with Solo, shared boards, challenge links and personal history.
 
 ## Run locally
 
@@ -69,6 +69,7 @@ Tap a record to see the board and share its image or issue a challenge. Ties ope
 - `dist/comparison.mjs`: read-only challenge boards and word inspection.
 - `dist/word-worker.mjs`: browser dictionary checks off the UI thread.
 - `dist/definitions.mjs`: optional definition lookup and in-memory cache.
+- `worker/discovery.mjs` serves public metadata and keeps private links out of search.
 - `worker/api.mjs`: room state, player presence, versioned tile moves, game history and challenge APIs.
 - `drizzle/`: migrations for rooms and saved solutions. Apply pending migrations in order through `0008_challenge_completions.sql` before serving the updated Worker against an existing database.
 

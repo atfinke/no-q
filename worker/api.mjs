@@ -3,7 +3,7 @@ import {cell,MAX_SPAN,LIMIT,cap,bounds,closest} from '../dist/board.mjs';
 import {faces} from '../dist/dice.mjs';
 const DAY=86400000, TTL=6500, PRESENCE=11000, MAX=8;
 const random=()=>crypto.randomUUID().replaceAll('-','');
-const json=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
+const json=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'}});
 const error=(error,status)=>json({error},status);
 const hex=(s,len)=>typeof s==='string'&&s.length===len&&/^[a-f0-9]+$/.test(s);
 const validCoord=n=>Number.isInteger(n)&&Math.abs(n)<=LIMIT;
