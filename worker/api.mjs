@@ -180,14 +180,13 @@ export async function historyApi(req,db,isSolved=()=>false){
  return json({saved:true});
 }
 async function completionAlert(db,device){
- // Only include boards submitted after the viewer qualified. Older completed
- // attempts have no sequence and predate all notifications.
+ // Only include boards submitted after the viewer qualified.
  const {count,code}=await db.prepare(`
   WITH eligible AS (
    SELECT code,0 AS since FROM qchallenges WHERE owner=?
    UNION ALL
-   SELECT a.code,COALESCE(m.seq,0) FROM qattempts a
-   LEFT JOIN qcompletions m ON m.code=a.code AND m.board_id=a.board_id
+   SELECT a.code,m.seq FROM qattempts a
+   JOIN qcompletions m ON m.code=a.code AND m.board_id=a.board_id
    WHERE a.device=? AND a.detail IS NOT NULL
   )
   SELECT c.code,COUNT(*) OVER () AS count FROM eligible e
@@ -201,7 +200,6 @@ async function listChallenges(db,device,offset,alerts,first){
  const extra=alerts?{alert:await completionAlert(db,device)}:{};
  if(alerts==='only')return json(extra);
  const pageSize=25;
- // Include earlier challenges even if they predate the invitation list.
  // Retrieve only public host metadata and the caller's progress.
  const {results}=await db.prepare(`
   WITH visible AS (
@@ -295,7 +293,7 @@ export async function challengeApi(req,db,isSolved=()=>false){
   if(!board||board.some(d=>d.letter!==original.letters[d.id]))return error('Use the original challenge letters.',400);
   if(!isSolved(board))return error('A valid solution is required.',400);
   // Use the winning move, even for an offline retry. The server owns the
-  // attempt window and delivery order. Older clients sent no finish timestamp.
+  // attempt window and delivery order.
   if(a.finishedAt!==undefined&&(!Number.isSafeInteger(a.finishedAt)||a.finishedAt<startedAt))
    return error('Invalid finish time.',400);
   const finish=Math.min(a.finishedAt??now,now);

@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {handle} from '../worker/handler.mjs';
-const types={html:'text/html',txt:'text/plain',mjs:'text/javascript',css:'text/css',xml:'application/xml',webmanifest:'application/manifest+json',png:'image/png'};
+const types={txt:'text/plain',mjs:'text/javascript',css:'text/css',xml:'application/xml',webmanifest:'application/manifest+json',png:'image/png'};
 async function asset(req){
  const {pathname}=new URL(req.url);
  const type=types[pathname.split('.').at(-1)];

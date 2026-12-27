@@ -125,8 +125,8 @@ export function createChallenges(headers,storage,clockVisible){
  // nickname is just the initial suggestion, never changed by a challenge.
  function preferences(timeLabel,canShareTime=true){
   const options=node('div',null,'invite-options');
-  const name=field(saved('qless-challenge-name')??saved('qless-name')??'');
-  const preferred=saved('qless-challenge-time');
+  const name=field(saved('noq-challenge-name')??saved('noq-name')??'');
+  const preferred=saved('noq-challenge-time');
   const time=timeOption(timeLabel,preferred===null?clockVisible():preferred==='on');
   const input=name.querySelector('input'),toggle=time.querySelector('input');
   options.append(name);
@@ -135,15 +135,15 @@ export function createChallenges(headers,storage,clockVisible){
    return {name:input.value.trim(),showTime:canShareTime&&toggle.checked};
   }
   function save({name,showTime}){
-   remember('qless-challenge-name',name);
-   if(canShareTime)remember('qless-challenge-time',showTime?'on':'off');
+   remember('noq-challenge-name',name);
+   if(canShareTime)remember('noq-challenge-time',showTime?'on':'off');
   }
   return {options,values,save};
  }
 
  function invite(solution){
   const physical=solution.mode==='physical';
-  const key='qless-invite:'+(physical?'physical:':'')+solution.board.map(d=>d.letter).join('')+':'+arrangementKey(solution.board)+':'+solution.elapsedMs;
+  const key='noq-invite:'+(physical?'physical:':'')+solution.board.map(d=>d.letter).join('')+':'+arrangementKey(solution.board)+':'+solution.elapsedMs;
   const {options,values,save}=preferences('Include time',solution.elapsedMs!=null);
   const actions=node('div',null,'challenge-actions');
   const message=node('p','','challenge-message');
@@ -219,13 +219,11 @@ export function createChallenges(headers,storage,clockVisible){
  // Keep the first finished arrangement intact if a response is lost or the
  // player moves tiles before reconnecting.
  function submit(code,board,elapsedMs){
-  const key='qless-submission:'+code;
+  const key='noq-submission:'+code;
   const previous=pending.get(code);
   if(previous?.task)return previous.task;
   let first=previous?.first;
   if(!first)try{first=JSON.parse(saved(key))}catch{}
-  // Older queue entries stored only the tiles.
-  if(Array.isArray(first))first={board:first};
   if(!first){
    if(!board)return null;
    first={board:board.map(({id,x,y,letter})=>({id,x,y,letter}))};
@@ -274,7 +272,7 @@ export function createChallenges(headers,storage,clockVisible){
  // Keep an anchor within a particular board, even if the viewport changes.
  // Save only after scrolling settles. Passing over a board isn't a read.
  function trackBoards(code,solutions,content,restore){
-  const key='qless-position:'+code;
+  const key='noq-position:'+code;
   const unread=new Map(solutions.filter(s=>!s.seen&&!s.mine).map(s=>[s.boardId,s]));
   const rows=[...content.children],sending=new Set();
   const header=dialog.querySelector('.panel-head'),jump=$('challenge-new');
@@ -444,7 +442,7 @@ export function createChallenges(headers,storage,clockVisible){
   },250);
   try{
    const preview=await request({op:'open',code});
-   if(!preview.solved&&preview.startedAt!=null&&saved('qless-submission:'+code)){
+   if(!preview.solved&&preview.startedAt!=null&&saved('noq-submission:'+code)){
     const recovered=await submit(code);
     if(current!==run)return;
     if(recovered)return compare(code);

@@ -57,11 +57,11 @@ async function setup({width=390,height=700,hz=60,dice=board,i=0,url=base,code,sl
   };
   let seed=78532;
   Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-  localStorage.setItem('qless-device',device);
+  localStorage.setItem('noq-device',device);
   localStorage.setItem(key,JSON.stringify({dice}));
   localStorage.setItem(key+'-clock',JSON.stringify({start:Date.now()-34000}));
   requestAnimationFrame(function tick(t){window.lastFrame=t;requestAnimationFrame(tick)});
- },{dice,key:'qless-tabletop-v5'+(code?'-challenge-'+code:''),device:keys[i]});
+ },{dice,key:'noq-tabletop-v1'+(code?'-challenge-'+code:''),device:keys[i]});
  let elapsed=0;
  const holds=[];
  const wait=ms=>new Promise(release=>holds.push({at:elapsed+ms,release}));

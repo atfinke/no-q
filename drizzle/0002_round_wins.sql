@@ -1,1 +1,0 @@
-ALTER TABLE qrooms ADD COLUMN win_history TEXT NOT NULL DEFAULT '[]';

@@ -9,7 +9,7 @@ export function newId(){
 }
 
 export function deviceId(storage){
- const key='qless-device';
+ const key='noq-device';
  const current=storage.getItem(key);
  if(/^[a-f0-9]{32}$/.test(current))return current;
  const id=newId();
@@ -21,7 +21,7 @@ export function deviceId(storage){
 // One entry per layout means two open tabs can drain the queue independently.
 // Persist before sending so a reroll, offline session or reload cannot lose a win.
 export function createArchive(storage,send){
- const prefix='qless-outbox:';
+ const prefix='noq-outbox:';
  const pending=new Map(),volatile=new Set(),blocked=new Set();
  let revision=0;
  try{

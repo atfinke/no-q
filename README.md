@@ -4,7 +4,7 @@
 
 A web game with Solo, shared boards, challenge links and personal history.
 
-The [Cloudflare migration runbook](docs/cloudflare.md) and [rehearsal results](docs/cloudflare-results.md) cover the proposed move to `noq.andrewfinke.com`. The hosted game remains on its current origin until coordinated cutover.
+The [Cloudflare migration runbook](docs/cloudflare.md) and [rehearsal results](docs/cloudflare-results.md) cover the proposed move to `noq.andrewfinke.com`. The hosted game remains on its current origin until coordinated cutover. The new site starts with empty history, records and invitations.
 
 ## Run locally
 
@@ -16,7 +16,7 @@ npm test
 npm run dev
 ```
 
-Open http://localhost:4173. The preview server saves games and rooms to `qless.local.sqlite` in the repo root. Set `QLESS_DB` to another filename or `:memory:` for a disposable database. Tests use isolated databases.
+Open http://localhost:4173. The preview server saves games and rooms to `no-q.local.sqlite` in the repo root. Set `QLESS_DB` to another filename or `:memory:` for a disposable database. Tests use isolated databases.
 
 The example dictionary is intentionally tiny and is only for local development. To use a full dictionary, provide a licensed word list you are permitted to use, with one word per line:
 
@@ -39,7 +39,7 @@ For the [frame-by-frame motion audit](docs/motion-audit.md), use Playwright's Ch
 - **Game History → Challenges** keeps invitations created or opened in this browser separate from personal games. Unsolved rows never include words, tiles or thumbnails. A dot on Challenges signals unread boards, including those on older pages. Opening or pausing on an individual board clears its dot. Scrolling past a board leaves it marked new. Choose **Compare** for a scrollable view of everyone’s solutions, with your own first. Your reading position is saved per challenge. Use **New** to jump to unseen results. Tap any board to inspect its words, then a word or its definition to highlight the letters. Only players who finish and the creator can see the boards. Sharing a solve time is optional. This browser remembers your challenge name and time sharing choice separately from Together and the game clock. Changing either option creates a separate invitation when you share again.
 - A dot on **Game History** signals new results on challenges you created or completed. Opening History goes straight to Challenges with the latest result first. The dot clears after you view all new boards. The app checks on launch, returning to the foreground, reconnecting and periodic user activity.
 - Open **Game History** from the toolbar to browse solved games and step through distinct solutions without changing your board. The timer stops on the first solution. Later layouts have their own completion dates and no separate time.
-- Each browser uses a random key stored in local storage to access its history on this server. Before changing origins, open **Game History → Move your game** in the browser or installed app with the existing key. Store the encrypted file and code separately. Restore into a fresh profile before playing. Clearing site data without a backup loses access. A display name cannot recover history. Together saves a copy for each connected participant at the time of the solve, including their display names. Leaving or expiring a room does not remove saved games.
+- Each browser uses a random key stored in local storage to access its history on this server. Clearing site data or switching browser profiles loses access. A display name cannot recover history. Together saves a copy for each connected participant at the time of the solve, including their display names. Leaving or expiring a room does not remove saved games.
 - Failed Solo saves queue locally when storage permits and retry on reconnect, reload or opening history. Games and Records include locally saved wins during retries. A warning appears if both browser storage and the server fail. Older current boards still load, but there is no backfill of previous games.
 - Use **Share Image** on a solved board or in history to preview a PNG. Include time follows the timer preference by default and can be changed per image. Share the PNG as a single file or use Save Image. Share a challenge link separately. Images are rendered locally and omit room links and player names. Set `QLESS_HOME` to the public HTTPS origin at build time to change the printed URL. The migration build defaults to the proposed No Q origin.
 
@@ -78,8 +78,7 @@ Tap a record to see the board and share its image or issue a challenge. Ties ope
 - `worker/index.mjs` and `worker/handler.mjs` implement the Cloudflare entry point, room object and request routing.
 - `worker/room.mjs` and `dist/room-link.mjs` manage room state and WebSockets.
 - `worker/api.mjs` serves history, records and challenges from D1.
-- `drizzle/` contains compatible migrations through `0009_edge_reads.sql`.
-- `dist/transfer.html` and `dist/transfer.mjs` provide encrypted browser backup and restore.
+- `drizzle/0000_no_q.sql` initializes the empty history and challenge database. Room state stays in Durable Objects.
 - `npm run build` prepares the Node adapter. `npm run build:edge` bundles the Worker and its Static Assets for local checks.
 
 This is an independent browser implementation.

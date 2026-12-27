@@ -1,4 +1,4 @@
-// Offline acceptance counts for cutover reconciliation and issue #17.
+// Offline counts of accepted games and challenge participation.
 // IDs stay inside SQLite. Never emit individual events or run on gameplay paths.
 import {DatabaseSync} from 'node:sqlite';
 

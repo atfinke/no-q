@@ -3,7 +3,8 @@ import {test} from 'node:test';
 import {cell,LIMIT} from '../dist/board.mjs';
 import {assignDice,faces,restoreChallengeDice} from '../dist/dice.mjs';
 import {wordsOnBoard} from '../dist/rules.mjs';
-import worker from './legacy-room.mjs';
+import worker from '../dist/server/index.js';
+import {testRooms} from './test-rooms.mjs';
 import {localDB} from './local-db.mjs';
 
 // Assigning the first available die to B and both Ls would strand W.
@@ -91,22 +92,23 @@ test('history verifies the board, keeps only the untimed solution and deduplicat
 });
 
 test('a physical game cannot be overwritten or mixed with Solo or Together layouts',async t=>{
- const {call}=setup(t);
+ const {call,DB}=setup(t);
  await call('history',imported);
  for(const change of [{board:other},{mode:'solo'},{mode:'solo',board:other}]){
   await call('history',{...imported,...change},host,409);
  }
  await call('history',{...imported,mode:'solo'},guest);
  await call('history',imported,guest,409);
- // The room trigger writes all players together. A collision on one
+ // The room writes all players together. A collision on one
  // device must never suppress the other player's earned solution.
  const friend='d'.repeat(32);
  const end=other.find(d=>d.letter==='E');
  const initial=other.map(d=>d===end?{...d,x:0,y:0}:d);
- const {code,round,token}=await call('room',{op:'create',gameId,board:initial});
- await call('room',{op:'join',code},friend);
- await call('room',{op:'grab',code,round,token,i:end.id});
- await call('room',{op:'drop',code,round,token,i:end.id,x:end.x/cell,y:end.y/cell});
+ const {admit}=testRooms(DB);
+ const player=await admit({op:'create',gameId,board:initial},host);
+ await admit({op:'join',code:player.code},friend);
+ await player.send('grab',{i:end.id});
+ await player.send('drop',{i:end.id,x:end.x/cell,y:end.y/cell});
  const [game]=(await call('history',list)).games;
  assert.equal(game.mode,'physical');
  assert.equal(game.solutions.length,1);

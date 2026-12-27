@@ -513,7 +513,6 @@ body:has(#review[open][data-review-state=solved]) #table .die{visibility:hidden}
   <button class="panel-action" id="history-retry" hidden>Try Again</button>
   <button class="panel-action" id="history-more" hidden>More Games</button>
   <p id="history-device"></p>
-  <a id="move-game" href="/transfer.html" style="display:block;text-align:center;color:var(--muted);font-size:.85rem;padding:12px">Move your game</a>
   </div>
  </div>
  <div class="panel-body" id="history-detail" hidden></div>
@@ -582,19 +581,12 @@ import {createChallenges} from './challenge.mjs';
 import {restoreChallengeDice} from './dice.mjs';
 import {highlights} from './records.mjs';
 const challengeCode=new URL(location.href).searchParams.get('challenge');
-const key='qless-tabletop-v5'+(challengeCode?'-challenge-'+challengeCode:'');
+const key='noq-tabletop-v1'+(challengeCode?'-challenge-'+challengeCode:'');
 import {roomLink} from './room-link.mjs';
 import {boardImage,createArchive,deviceId,newId,setupHistory} from './history.mjs';
 import {drawGrid,openShare,timeLabel} from './share.mjs';
-let storage,device,firstLaunch=false;
-try{
- firstLaunch=!location.search&&!localStorage.length;
- device=deviceId(localStorage);storage=localStorage;
-}catch{device=newId()}
-try{sessionStorage.removeItem('noq-first-board')}catch{}
-window.addEventListener('pageshow',event=>{
- if(event.persisted&&storage&&storage.getItem('qless-device')!==device)location.reload();
-});
+let storage,device;
+try{device=deviceId(localStorage);storage=localStorage}catch{device=newId()}
 const headers={'Content-Type':'application/json','X-Qless-Device':device};
 const archive=createArchive(storage,async body=>{
  const response=await fetch('/api/history',{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
@@ -1420,8 +1412,8 @@ let roomState=null, lastCursor=null, roomPending=false, badInvite=false;
 let staging=false,roomAttempt=0,retrySeat=null;
 let clockOn=true,clockStart=Date.now(),clockEnd=null,soloWins=new Set();
 try{
- clockOn=localStorage.getItem('qless-clock-on')!=='off';
- const saved=JSON.parse(localStorage.getItem(key+'-clock') ?? (challengeCode?null:localStorage.getItem('qless-clock-solo')));
+ clockOn=localStorage.getItem('noq-clock-on')!=='off';
+ const saved=JSON.parse(localStorage.getItem(key+'-clock'));
  if(Number.isFinite(saved?.start)&&saved.start>0&&saved.start<=Date.now()){
   clockStart=saved.start;clockEnd=Number.isFinite(saved.end)?saved.end:null;
   if(/^[a-f0-9]{32}$/.test(saved.gameId))gameId=saved.gameId;
@@ -1453,16 +1445,16 @@ function finishClock(at,deferPaint=false){
  clockEnd=at;storeClock();
  if(!deferPaint)paintClock();
 }
-$('clock-toggle').onclick=()=>{clockOn=!clockOn;try{localStorage.setItem('qless-clock-on',clockOn?'on':'off')}catch{}paintClock()};
+$('clock-toggle').onclick=()=>{clockOn=!clockOn;try{localStorage.setItem('noq-clock-on',clockOn?'on':'off')}catch{}paintClock()};
 setInterval(()=>{if(clockOn&&clockEnd===null&&!document.hidden)paintClock()},250);
 const roomId=()=>new URL(location.href).searchParams.get('room');
 const playerName=$('player-name');
-try{playerName.value=localStorage.getItem('qless-name')||''}catch{}
+try{playerName.value=localStorage.getItem('noq-name')||''}catch{}
 let nameTimer=0,nameSending=false;
 function saveName(){
  clearTimeout(nameTimer);nameTimer=0;
  const updated=playerName.value.trim();
- try{if(updated)localStorage.setItem('qless-name',updated);else localStorage.removeItem('qless-name')}catch{}
+ try{if(updated)localStorage.setItem('noq-name',updated);else localStorage.removeItem('noq-name')}catch{}
  const session=roomState,name=updated||'Player';
  if(!session||session.closed||nameSending||name===session.name)return;
  nameSending=true;
@@ -1864,12 +1856,12 @@ function showRoomSetup(resuming=false){
  if(!resuming)$('rooms').showModal();
 }
 function rememberRoom(r,name){
- try{sessionStorage.setItem('qless-seat:'+r.code,JSON.stringify({token:r.token,name}))}catch{}
+ try{sessionStorage.setItem('noq-seat:'+r.code,JSON.stringify({token:r.token,name}))}catch{}
 }
 function savedSeat(){
- try{return JSON.parse(sessionStorage.getItem('qless-seat:'+roomId()))}catch{return null}
+ try{return JSON.parse(sessionStorage.getItem('noq-seat:'+roomId()))}catch{return null}
 }
-function forgetRoom(code){try{sessionStorage.removeItem('qless-seat:'+code)}catch{}}
+function forgetRoom(code){try{sessionStorage.removeItem('noq-seat:'+code)}catch{}}
 function showRoom(r,name){
  staging=false;clearTimeout(motionTimer);motionTimer=null;
  roomState={code:r.code,token:r.token,id:r.id,name,v:-1,round:r.round,board:r.board,locks:r.locks,startedAt:r.startedAt,wins:r.wins??[],connected:false,failures:0,closed:false};
@@ -1913,7 +1905,7 @@ async function openRoom(join,resume=null){
    api({op:'leave',code:r.code,token:r.token}).catch(()=>{});
    return;
   }
-  try{localStorage.setItem('qless-name',name)}catch{}
+  try{localStorage.setItem('noq-name',name)}catch{}
   if(resume&&$('rooms').open)$('rooms').close();
   fitPanel($('rooms'),()=>showRoom(r,name));
   retrySeat=null;
@@ -2046,19 +2038,6 @@ if(challengeCode){
 try{
  const current=JSON.parse(localStorage.getItem(key));
  if(validSavedDice(current?.dice))dice=current.dice;
- else {
-  const old=JSON.parse(localStorage.getItem('qless-tabletop-v4'))?.dice;
-  if(old?.length===faces.length){
-   const match=Array(12).fill(-1);
-   const assign=(j,seen)=>faces.some((f,i)=>{
-    if(seen.has(i)||!f.includes(old[j].letter))return false;
-    seen.add(i);
-    if(match[i]<0||assign(match[i],seen)){match[i]=j;return true}
-    return false;
-   });
-   if(old.every((_,j)=>assign(j,new Set())))dice=match.map((j,id)=>({...old[j],id}));
-  }
- }
 }catch{}
 if(!dice.length){dice=spread(roll());resetClock();save()}
 mount();
@@ -2068,19 +2047,6 @@ if(clockEnd!==null){
  if(!soloWins.size)clockEnd=null;
 }
 storeClock();paintClock();
-// Home Screen apps open the game before the user can visit the transfer
-// page. Only this tab's untouched, randomly generated first board is safe
-// to discard. Any play, existing profile or second tab's writes revoke it.
-if(firstLaunch&&storage){
- try{
-  const initial=Object.keys(storage).sort().map(k=>[k,storage.getItem(k)]);
-  const cancel=()=>sessionStorage.removeItem('noq-first-board');
-  sessionStorage.setItem('noq-first-board',JSON.stringify(initial));
-  const played=e=>{if(!e.target.closest?.('#history-open,#move-game'))cancel()};
-  for(const event of ['pointerdown','click','keydown'])window.addEventListener(event,played,true);
-  window.addEventListener('storage',cancel);
- }catch{}
-}
 if(roomId()){
  retrySeat=savedSeat();
  showRoomSetup(!!retrySeat?.token);

@@ -13,7 +13,7 @@ async function run(){
    p.setDefaultTimeout(6500);
    await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
    await p.addInitScript(board=>{
-    if(!localStorage.getItem('qless-device'))localStorage.setItem('qless-tabletop-v5',JSON.stringify({dice:board}));
+    if(!localStorage.getItem('noq-device'))localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice:board}));
     window.meter={sent:[],received:0,delay:0,requests:0};
     const native=window.fetch;
     window.fetch=(path,...rest)=>{

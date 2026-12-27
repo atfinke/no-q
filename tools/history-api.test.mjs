@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {localDB} from './local-db.mjs';
 import {arrangementKey} from '../dist/rules.mjs';
-import worker from './legacy-room.mjs';
+import worker from '../dist/server/index.js';
+import {testRooms} from './test-rooms.mjs';
 
 const hostKey='a'.repeat(32),guestKey='b'.repeat(32),gameId='c'.repeat(32);
 const solvedAt=Date.now()-10000;
@@ -27,7 +28,7 @@ function setup(t){
  };
  const list=(key=hostKey,offset=0)=>call('history',{op:'list',offset},key);
  const save=(props={},status=200)=>call('history',{op:'save',board:snowball(),gameId,solvedAt,elapsedMs:800,...props},hostKey,status);
- return {DB,call,list,save};
+ return {call,list,save,admit:testRooms(DB).admit};
 }
 
 test('private games retain distinct normalized layouts and first times across retries',async t=>{
@@ -78,15 +79,15 @@ test('the Worker derives words and rejects invalid credentials, layouts, dice, t
  assert.deepEqual(game.solutions[0].words,['SKATE','SNOWBALL']);
 });
 
-test('room wins reach both active players before the next poll, survive expiry and keep a stable game ID',async t=>{
- const {DB,call,list,save}=setup(t);
+test('room wins reach both active players on acceptance, survive expiry and keep a stable game ID',async t=>{
+ const {admit,list,save}=setup(t);
  const board=snowball();
  board[11].x=0;
- const host=await call('room',{op:'create',name:'One',board,gameId,startedAt:solvedAt},hostKey);
- const guest=await call('room',{op:'join',name:'Two',code:host.code},guestKey);
+ const host=await admit({op:'create',name:'One',board,gameId,startedAt:solvedAt},hostKey);
+ const guest=await admit({op:'join',name:'Two',code:host.code},guestKey);
  assert.equal(guest.gameId,gameId);
- assert(!JSON.stringify(guest).includes(hostKey));
- const send=(op,updates={})=>call('room',{op,code:host.code,token:host.token,round:host.round,...updates},hostKey);
+ assert(!JSON.stringify(guest.ws.last).includes(hostKey));
+ const {send}=host;
  await send('grab',{i:11});
  const won=await send('drop',{i:11,x:5,y:4});
  assert.equal(won.elapsedMs,won.solvedAt-solvedAt);
@@ -97,11 +98,11 @@ test('room wins reach both active players before the next poll, survive expiry a
  assert.equal(saved.mode,'together');
  assert.deepEqual(saved.participants,['One','Two']);
  assert.equal(saved.elapsedMs,won.elapsedMs);
- await Promise.all([send('sync'),send('sync')]);
  await send('grab',{i:11});
  await send('release',{i:11});
  assert.notEqual((await send('roll',{board})).gameId,gameId);
- await DB.prepare('DELETE FROM qrooms WHERE code=?').bind(host.code).run();
+ host.room.state.expires=0;
+ await host.room.alarm();
  await save({board:snowball()});
  await save({board:snowball().map(d=>({...d,x:d.y,y:d.x})),solvedAt:won.solvedAt+2000,elapsedMs:null});
  const [hostSaved]=(await list()).games;
@@ -124,49 +125,32 @@ test('pagination returns complete games in newest-first order',async t=>{
  assert.equal(last.games[0].solvedAt,solvedAt);
 });
 
-test('room creation and legacy migration reject spoofed or no longer valid wins',async t=>{
- const {DB,call,list}=setup(t);
+test('room creation rejects spoofed or no longer valid wins',async t=>{
+ const {admit,list}=setup(t);
  const board=snowball();
  board[11].x=0;
  const wins=[arrangementKey(board),arrangementKey(snowball()).replace('A','Q')];
- const host=await call('room',{op:'create',gameId,board,startedAt:solvedAt-1000,solvedAt,wins},hostKey);
+ const host=await admit({op:'create',gameId,board,startedAt:solvedAt-1000,solvedAt,wins},hostKey);
  assert.deepEqual(host.wins,[]);
  assert.equal(host.solvedAt,null);
  assert.equal(host.elapsedMs,null);
- await DB.prepare('UPDATE qrooms SET game_id=NULL,solved_at=?,win_history=? WHERE code=?')
-  .bind(solvedAt,JSON.stringify(wins),host.code).run();
- const updated=await call('room',{op:'sync',code:host.code,token:host.token},hostKey);
- assert.match(updated.gameId,/^[0-9a-f]{32}$/);
- assert.deepEqual(updated.wins,[]);
- assert.equal(updated.solvedAt,null);
  assert.deepEqual((await list()).games,[]);
 });
 
 test('opening a solved board preserves prior Solo credit without retroactive credit for a guest',async t=>{
- const {save,call,list}=setup(t);
+ const {save,admit,list}=setup(t);
  const board=snowball(),wins=[arrangementKey(board)];
  await save();
- const host=await call('room',{op:'create',board,gameId,startedAt:solvedAt-800,solvedAt,wins},hostKey);
- const guest=await call('room',{op:'join',code:host.code},guestKey);
+ const host=await admit({op:'create',board,gameId,startedAt:solvedAt-800,solvedAt,wins},hostKey);
+ const guest=await admit({op:'join',code:host.code},guestKey);
  assert.equal(guest.gameId,gameId);
  assert.deepEqual(guest.wins,wins);
  assert.equal(guest.elapsedMs,800);
  assert.equal((await list()).games[0].mode,'solo');
  assert.deepEqual((await list(guestKey)).games,[]);
- const fresh=await call('room',{op:'create',board},guestKey);
+ const fresh=await admit({op:'create',board},guestKey);
  const [saved]=(await list(guestKey)).games;
  assert.equal(saved.gameId,fresh.gameId);
  assert.equal(saved.mode,'together');
  assert.equal(saved.elapsedMs,fresh.elapsedMs);
-});
-
-test('older Workers can still add seats and deleting a room clears private device mappings',async t=>{
- const {DB,call}=setup(t);
- const host=await call('room',{op:'create',board:snowball()},hostKey);
- await DB.prepare('INSERT INTO qplayers SELECT ?,?,?,?,?,NULL')
-  .bind('d'.repeat(32),host.code,'legacy','Player',Date.now()).run();
- const mappings=async()=>DB.prepare('SELECT COUNT(*) AS n FROM qplayer_devices').bind().first();
- assert.equal((await mappings()).n,1);
- await DB.prepare('DELETE FROM qrooms WHERE code=?').bind(host.code).run();
- assert.equal((await mappings()).n,0);
 });

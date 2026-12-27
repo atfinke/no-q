@@ -7,17 +7,14 @@ const previews={
 };
 async function inviteCaption(kind,params,db,rooms){
  const fallback=previews[kind][0];
- if(!db||kind==='home')return fallback;
+ if(kind==='home')return fallback;
  const from=params.get('from');
  if(kind==='together'&&!hex(from,12))return fallback;
  try{
   // A room can have several senders. Never guess from the current seats.
-  const row=kind==='together'&&rooms
-   ?await rooms.getByName(params.get('room')).sender(from)
-   :kind==='challenge'
-   ?await db.prepare('SELECT name FROM qchallenges WHERE code=?').bind(params.get('challenge')).first()
-   :await db.prepare(`SELECT p.name FROM qplayers p JOIN qrooms r ON r.code=p.room
-     WHERE r.code=? AND r.expires>? AND p.id=?`).bind(params.get('room'),Date.now(),from).first();
+  const row=kind==='together'
+   ?await rooms?.getByName(params.get('room')).sender(from)
+   :await db?.prepare('SELECT name FROM qchallenges WHERE code=?').bind(params.get('challenge')).first();
   const name=row?.name?.replace(/[\p{Cc}\p{Bidi_Control}]/gu,' ').replace(/\s+/gu,' ').trim();
   if(!name||name.toLowerCase()==='player')return fallback;
   return kind==='challenge'?name+' challenged you to No Q':'Join '+name+'’s game';

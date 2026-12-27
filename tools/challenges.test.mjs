@@ -1,6 +1,5 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {localDB} from './local-db.mjs';
 import worker from '../dist/server/index.js';
@@ -226,31 +225,6 @@ test('read receipts reject foreign or unfinished boards without marking any vali
  assert.deepEqual((await call(host,{op:'compare',code})).solutions.map(s=>s.seen),[true,true,false]);
 });
 
-test('migrating older seen counts keeps early boards read and later boards new',t=>{
- const db=new DatabaseSync(':memory:');
- t.after(()=>db.close());
- const apply=name=>db.exec(readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8'));
- apply('0004_challenges');
- apply('0005_recent_challenges');
- db.exec(`
-  INSERT INTO qchallenges VALUES ('game','alex','Alex','{}');
-  INSERT INTO qattempts (code,device,name,started_at,detail) VALUES
-   ('game','sam','Sam',1,'{"solvedAt":2}'),
-   ('game','lee','Lee',1,'{"solvedAt":3}'),
-   ('game','jo','Jo',1,NULL);
-  INSERT INTO qchallenge_views VALUES ('alex','game',2),('sam','game',2),('jo','game',0);
- `);
- apply('0006_board_receipts');
- const players=db.prepare("SELECT device,board_id FROM qattempts WHERE code='game' ORDER BY device").all();
- assert.equal(new Set(players.map(p=>p.board_id)).size,3);
- for(const player of players)assert.match(player.board_id,/^[a-f0-9]{32}$/);
- const receipts=db.prepare("SELECT device,board_id FROM qchallenge_reads WHERE code='game' ORDER BY device").all();
- assert.deepEqual(receipts.map(r=>[r.device,r.board_id]),[
-  ['alex',players.find(p=>p.device==='sam').board_id],
-  ['sam','host']
- ]);
-});
-
 test('a delayed or retried challenge keeps the first move time inside the server window',async t=>{
  const {call,DB}=setup(t);
  const {code}=await call(host,create);
@@ -343,26 +317,6 @@ test('challenge previews name the sender without revealing the roll or opening i
  }
  for(const table of ['qattempts','qchallenge_views','qchallenge_reads','qcompletions'])
   assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM '+table).bind().first()).n,0);
-});
-
-test('upgrading a database from 0007 preserves room state and does not alert on existing solves',t=>{
- const db=new DatabaseSync(':memory:');
- t.after(()=>db.close());
- const apply=name=>db.exec(readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8'));
- for(const name of ['0000_shared_boards','0001_shared_win','0002_round_wins','0003_game_history',
-  '0004_challenges','0005_recent_challenges','0006_board_receipts','0007_physical_games'])apply(name);
- db.exec(`
-  INSERT INTO qrooms(code,expires,v,round,board,locks) VALUES ('old',9999999999999,12,1,'["A"]','{}');
-  INSERT INTO qchallenges VALUES ('private','creator','Host','{}');
-  INSERT INTO qattempts VALUES ('private','guest','Guest',1,'{}',0,'done'),
-   ('private','later','Later',2,NULL,1,'new');
- `);
- const before=db.prepare('SELECT * FROM qrooms').get();
- apply('0008_challenge_completions');
- assert.deepEqual(db.prepare('SELECT * FROM qrooms').get(),before);
- assert.equal(db.prepare('SELECT count(*) AS n FROM qcompletions').get().n,0);
- db.exec("UPDATE qattempts SET detail='{}' WHERE device='later'");
- assert.equal(db.prepare('SELECT board_id FROM qcompletions').get().board_id,'new');
 });
 
 test('an older completion can lead the feed without losing or duplicating a page',async t=>{

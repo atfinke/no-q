@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {wordsOnBoard} from '../dist/rules.mjs';
 import {localDB} from './local-db.mjs';
+import {testRooms} from './test-rooms.mjs';
 
 function layout(...rows){
  return rows.flatMap((row,y)=>[...row].flatMap((letter,x)=>
@@ -40,8 +41,7 @@ test('disconnected groups, uncovered dice and overlaps remain invalid',()=>{
  assert.equal(wordsOnBoard([...layout('CAT'),...layout('DOG')]).overlap,true);
 });
 
-test('the built Worker rejects a fresh room where two legal words touch at a short run',async()=>{
- const {default:worker}=await import('./legacy-room.mjs');
+test('the built Worker rejects a fresh room where two legal words touch at a short run',async t=>{
  // Both words are in examples/wordlist.txt. Only the vertical TF makes this fail.
  const cells=layout('FLIGHT','.....FOREST');
  const board=[...'LFRFGSHTTOIE'].map((letter,id)=>{
@@ -49,12 +49,8 @@ test('the built Worker rejects a fresh room where two legal words touch at a sho
   assert.notEqual(index,-1);
   return {...cells.splice(index,1)[0],id};
  });
- const request=new Request('https://example.test/api/room',{
-  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'create',board})
- });
- const response=await worker.fetch(request,{DB:localDB()});
- assert.equal(response.status,200);
- const room=await response.json();
+ const db=localDB();t.after(()=>db.close());
+ const room=await testRooms(db).admit({op:'create',board});
  assert.equal(room.solvedAt,null);
  assert.deepEqual(room.wins,[]);
 });

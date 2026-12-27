@@ -15,7 +15,7 @@ await mkdir(dir+'/images',{recursive:true});
 await mkdir('dist/server',{recursive:true});
 // Only allowlisted browser assets, never the source directory or generated server.
 for(const name of [
- 'transfer.html','transfer.mjs','transfer-ui.mjs','manifest.webmanifest','roll.mjs','rules.mjs','board.mjs','dice.mjs','word-worker.mjs','history.mjs','records.mjs',
+ 'manifest.webmanifest','roll.mjs','rules.mjs','board.mjs','dice.mjs','word-worker.mjs','history.mjs','records.mjs',
  'panel.mjs','share.mjs','definitions.mjs','challenge.mjs','comparison.mjs','room-link.mjs',
  'import.mjs','editor.mjs','photo-reader.mjs','photo-worker.mjs','photo-resolver.mjs','history.css'
 ]){

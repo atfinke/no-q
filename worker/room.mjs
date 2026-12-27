@@ -9,19 +9,6 @@ const nameOf=name=>String(name??'').trim().slice(0,24)||'Player';
 const alive=p=>p.ws.readyState===1;
 const send=(ws,value)=>{try{ws.send(JSON.stringify(value))}catch{/* close event cleans up */}};
 
-// The only D1 room reads are for frozen imports. Never write back to these
-// tables. After first admission the object is the sole owner of this room.
-async function importedRoom(db,code,now){
- const row=await db.prepare('SELECT * FROM qrooms WHERE code=? AND expires>?').bind(code,now).first();
- if(!row)return null;
- const {results}=await db.prepare(`SELECT p.id,p.name,p.token,p.seen,d.device FROM qplayers p
-  LEFT JOIN qplayer_devices d ON d.token=p.token WHERE p.room=? ORDER BY p.seen DESC LIMIT 8`).bind(code).all();
- const board=fitBoard(validBoard(JSON.parse(row.board)));
- return {code,expires:row.expires,v:row.v,round:row.round,board,solvedAt:row.solved_at,
-  startedAt:row.round>1e12?row.round:row.expires-DAY,gameId:row.game_id||random(),
-  wins:JSON.parse(row.win_history),seats:results,deliveries:[]};
-}
-
 // SQLite is synchronous. A complete resting board and any solve owed to D1
 // are one atomic row replacement. Never persist pointers or gesture locks.
 export class RoomSession{
@@ -56,10 +43,6 @@ export class RoomSession{
    s={code:a.code,expires:now+DAY,v:0,board,round:start,startedAt:start,gameId:hex(a.gameId,32)?a.gameId:random(),
     solvedAt:wins.length?(Number.isSafeInteger(a.solvedAt)&&a.solvedAt>=start&&a.solvedAt<=now?a.solvedAt:now):null,
     wins,seats:[],deliveries:[]};
-  }else if(!s){
-   // Concurrent first arrivals may have completed their import during I/O.
-   const seed=await importedRoom(this.db,a.code,now);
-   s=this.state||seed;
   }
   if(!s||s.code!==a.code||s.expires<=now)return expired();
   const next={...s,seats:s.seats.slice()};
@@ -75,7 +58,7 @@ export class RoomSession{
    next.seats.push(player);
   }else{
    player=s.seats.find(p=>p.token===a.token);
-   if(!player||(player.device&&player.device!==device))return failure(401,'Open the invite again.');
+   if(!player||player.device!==device)return failure(401,'Open the invite again.');
    if(a.op==='leave'){
     next.seats=next.seats.filter(p=>p!==player);
     this.save(next);
@@ -84,7 +67,7 @@ export class RoomSession{
     return {left:true};
    }
    if(a.op!=='resume')return failure(400,'Invalid action.');
-   next.seats=next.seats.map(p=>p===player?{...p,device,seen:now}:p);
+   next.seats=next.seats.map(p=>p===player?{...p,seen:now}:p);
   }
   if(a.op==='create')this.capture(next,[player]);
   const first=!this.state;

@@ -22,7 +22,9 @@ test('competing gestures, late motion, reconnect, hidden credentials, origin and
  t.after(()=>mf.dispose());
  const home=await (await fetch(url)).text();
  assert.match(home,/rel="canonical" href="https:\/\/noq.andrewfinke.com\//);
- assert.equal((await fetch(url+'server/config.mjs')).status,404);
+ for(const path of ['server/config.mjs','transfer.html','transfer-ui.mjs','transfer.mjs']){
+  assert.equal((await fetch(url+path)).status,404);
+ }
  for(const name of ['wordlist.txt','images/home.png','images/together.png','images/challenge.png','manifest.webmanifest']){
   assert.equal((await fetch(url+name)).status,200,name);
  }
@@ -53,21 +55,19 @@ test('competing gestures, late motion, reconnect, hidden credentials, origin and
  assert.ok(!JSON.stringify(other.messages).includes(seat.token));
  resumed.close();other.close();
 });
-test('resume a legacy room, replace and roll back the Worker without losing either accepted move',{timeout:40000},async()=>{
+test('a new room keeps accepted moves through a Worker upgrade and rollback',{timeout:40000},async()=>{
  const {mkdtempSync}=require('node:fs');
  const path=mkdtempSync(require('node:os').tmpdir()+'/noq-redeploy-');
- const code=key(42),token=key(43),id='0abcde123456',now=Date.now();
- const device=require('node:crypto').createHash('sha256').update(key(1)).digest('hex');
+ let code,token,id;
  for(let version=0;version<3;version++){
-  const {mf,db,call,connect,url}=await runtime(path,version===0,null,version===1);
+  const {mf,call,connect,url}=await runtime(path,version===0,null,version===1);
   try{
    const home=await (await fetch(url)).text();
    assert.equal(home.includes('Play No Q today'),version===1);
    if(!version){
-    await db.prepare("INSERT INTO qrooms(code,expires,v,round,board,locks) VALUES(?,?,7,?,?,?)")
-     .bind(code,now+86400000,now,JSON.stringify(board),'{"11":{"id":"abandoned"}}').run();
-    await db.prepare("INSERT INTO qplayers VALUES(?,?,?,?,?,null)").bind(token,code,id,'Alex',now).run();
-    await db.prepare("INSERT INTO qplayer_devices VALUES(?,?)").bind(token,device).run();
+    await call(1,{op:'join',code:key(42)},'room',404);
+    await call(1,{op:'resume',code:key(42),token:key(43)},'room',404);
+    ({code,token,id}=await call(1,{op:'create',board,name:'Alex'}));
    }
    const action={op:'resume',code,token};
    await call(2,action,'room',401);
@@ -77,16 +77,15 @@ test('resume a legacy room, replace and roll back the Worker without losing eith
    if(!version){
     await client.act({op:'grab',lease:key(4),i:11});
     const moved=await client.act({op:'drop',lease:key(4),i:11,x:8,y:6});
-    assert.equal(moved.v,8);
+    assert.equal(moved.v,1);
    }else{
-    assert.equal(seat.v,version+7);assert.equal(seat.board[11].x,480);
+    assert.equal(seat.v,version);assert.equal(seat.board[11].x,480);
     if(version===1){
      await client.act({op:'grab',lease:key(5),i:1});
      const moved=await client.act({op:'drop',lease:key(5),i:1,x:8,y:5});
-     assert.equal(moved.v,9);
+     assert.equal(moved.v,2);
     }else assert.equal(seat.board[1].y,300);
    }
-   assert.equal((await db.prepare('SELECT v FROM qrooms').first()).v,7);
    client.close();await delay(30);
   }finally{await mf.dispose()}
  }
