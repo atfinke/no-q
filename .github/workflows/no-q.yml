@@ -58,14 +58,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
-          # Only the initial handoff from the known API deployment needs --force.
-          flags=()
-          current=$(curl -fsS --retry 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+          # Leave any split traffic rollout under manual control.
+          curl -fsS --retry 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/no-q/deployments" |
-            jq -er '.result.deployments[0] | select((.versions | length) == 1 and .versions[0].percentage == 100) | .versions[0].version_id')
-          if [[ "$current" == "a5fe60d8-a705-44e9-b540-46b1f592ecd2" ]]; then
-            flags+=(--force)
-          fi
+            jq -e '.result.deployments[0].versions | length == 1 and .[0].percentage == 100' >/dev/null
           node_modules/.bin/cf d1 get "$QLESS_DATABASE_ID" | jq -e '(.result // .).name == "no-q"'
           node_modules/.bin/cf d1 migrations apply "$QLESS_DATABASE_ID" --dir drizzle
-          node_modules/.bin/cf deploy --prebuilt --tag "${GITHUB_SHA:0:10}" "${flags[@]}"
+          node_modules/.bin/cf deploy --prebuilt --tag "${GITHUB_SHA:0:10}"
