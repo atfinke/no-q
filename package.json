@@ -9,7 +9,7 @@
     "trace:motion": "node tools/build.mjs && node tools/trace-motion.cjs",
     "build": "node tools/build.mjs"
   },
-  "name": "qless",
+  "name": "no-q",
   "devDependencies": {
     "playwright": "1.62.1",
     "sharp": "0.35.5"

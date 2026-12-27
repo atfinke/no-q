@@ -11,7 +11,7 @@ const {chromium}=require('playwright');
     background:radial-gradient(#b5d9c730 2.35px,transparent 2.7px) center/44px 44px,
      radial-gradient(ellipse 640px 530px at 50% 42%,#305847,#1c3a31 62%,#122923)}
    header{display:grid;justify-items:center}
-   h1{display:flex;align-items:center;gap:.185em;margin:0;font-size:147px;font-weight:820;
+   h1{display:flex;align-items:center;gap:.24em;margin:0;font-size:147px;font-weight:820;
     letter-spacing:-.055em;line-height:1;text-shadow:0 5px 14px #071a164d}
    h1 b{display:grid;place-items:center;width:1.39em;height:1.39em;border-radius:26.67%;
     background:#d4f879;color:#10241c;font-weight:850;transform:rotate(-8deg);
@@ -22,7 +22,7 @@ const {chromium}=require('playwright');
     border-radius:22%;transform:rotate(-9deg);box-shadow:inset 0 -.12em #93b255,0 .08em .16em #04160d61;
     padding-bottom:.12em;width:68vw;height:68vw;font-size:46vw;letter-spacing:-1px}`;
   for(const [name,label] of Object.entries({home:'',challenge:'Challenge',together:'Together'})){
-   await p.setContent(`<style>${css}</style><main><header><h1><b>Q</b><span>less</span></h1>${label?'<p>'+label+'</p>':''}</header></main>`);
+   await p.setContent(`<style>${css}</style><main><header><h1><span>No</span> <b>Q</b></h1>${label?'<p>'+label+'</p>':''}</header></main>`);
    // Check the rotated tile as well as the lettering against a centered square crop.
    for(const part of await p.locator('header b,header span,header p').all()){
     const {x,y,width,height}=await part.boundingBox();

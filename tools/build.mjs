@@ -9,7 +9,7 @@ for(const name of [
 const home=new URL(process.env.QLESS_HOME||'https://qless.j3d1.chatgpt.site/');
 if(home.protocol!=='https:'||home.username||home.password||home.pathname!=='/'||home.search||home.hash)
  throw new Error('QLESS_HOME must be an HTTPS origin');
-assets['/index.html']=assets['/index.html'].replace('</head>',`<meta name="qless-home" content="${home.origin}"></head>`);
+assets['/index.html']=assets['/index.html'].replace('</head>',`<meta name="game-home" content="${home.origin}"></head>`);
 const images={};
 for(const name of ['home','challenge','together','icon-180','icon-192','icon-512']){
  const path='/images/'+name+'.png';
@@ -35,15 +35,15 @@ export default {async fetch(req,env){
  const url=new URL(req.url),p=url.pathname;
  if(p==='/api/challenge'){
   try{return env.DB?await challengeApi(req,env.DB,isSolved):error('Challenges are unavailable.',503)}
-  catch(e){console.error('Q-less challenge:',e.message);return error('Could not access this challenge.',503)}
+  catch(e){console.error('No Q challenge:',e.message);return error('Could not access this challenge.',503)}
  }
  if(p==='/api/history'){
   try{return env.DB?await historyApi(req,env.DB,isSolved):error('History is unavailable.',503)}
-  catch(e){console.error('Q-less history:',e.message);return error('Could not access game history.',503)}
+  catch(e){console.error('No Q history:',e.message);return error('Could not access game history.',503)}
  }
  if(p==='/api/room'){
   try{return env.DB?await roomApi(req,env.DB,isSolved):error('Rooms aren’t available right now.',503)}
-  catch(e){console.error('Q-less room:',e.message);return error('Room connection interrupted. Try again.',503)}
+  catch(e){console.error('No Q room:',e.message);return error('Room connection interrupted. Try again.',503)}
  }
  if(req.method!=='GET'&&req.method!=='HEAD')return new Response(null,{status:405});
  return serveAsset(url,req.method==='HEAD',env.DB);

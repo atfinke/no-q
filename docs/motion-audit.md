@@ -1,6 +1,6 @@
-# Q-Less motion audit
+# No Q motion audit
 
-[Issue 16](https://github.com/atfinke/qless/issues/16) covers animation quality across Solo, Together and challenges. The baseline for this review was the local issue-fix build based on `d9b9169`, including the earlier challenge restore fix. The updated build adds the motion changes below. No production rooms, saves or services were used.
+[Issue 16](https://github.com/atfinke/no-q/issues/16) covers animation quality across Solo, Together and challenges. The baseline for this review was the local issue-fix build based on `d9b9169`, including the earlier challenge restore fix. The updated build adds the motion changes below. No production rooms, saves or services were used.
 
 ## Current regression run
 

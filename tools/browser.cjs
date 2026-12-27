@@ -27,6 +27,22 @@ async function post(i,op,data={}){
  return response.json();
 }
 
+test('the complete No Q wordmark fits beside the mode switch on small screens',async()=>{
+ const p=await browser.newPage({isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ await p.goto(base);
+ const heading=p.getByRole('heading',{name:'No Q',exact:true});
+ assert.equal(await heading.textContent(),'No Q');
+ for(const width of [320,375,390]){
+  await p.setViewportSize({width,height:680});
+  const mark=await heading.locator('.brand-mark').boundingBox();
+  const modes=await p.locator('.play-mode').boundingBox();
+  assert(mark&&mark.x+mark.width<modes.x);
+  assert.equal((await heading.innerText()).replace(/\s+/g,' '),'No Q');
+ }
+ await p.close();
+});
+
 test('offline validation or save retries without reopening Records',{timeout:30000},async()=>{
  for(const failure of ['save','wordlist','storage']){
   const p=await browser.newPage({viewport:{width:375,height:780},reducedMotion:'reduce'});
@@ -98,6 +114,7 @@ test('independent profiles share times, read alerts and prefetch authorized comp
  const url=base+'?challenge='+code;
  await a.goto(base);await b.goto(url);
  await b.waitForSelector('#challenge-play');
+ assert.equal(await b.innerText('#challenge-title'),'Challenge');
  assert.equal(b.requestsSeen.length,0);
  assert.equal(await b.locator('.challenge-host .game-time').count(),0);
  await b.locator('.challenge-name input').fill('Bea');await b.click('#challenge-play');await b.waitForSelector('[data-die]');
@@ -174,7 +191,7 @@ test('sharing a challenge uses a bare URL with a logo and no preview toggle',asy
  assert.deepEqual(Object.keys(shared),['url']);
  const html=await (await fetch(shared.url)).text();
  assert(!shared.url.includes('Alex'));
- assert.match(html,/property="og:title" content="Alex challenged you to Qless"/);
+ assert.match(html,/property="og:title" content="Alex challenged you to No Q"/);
  assert.match(html,/property="og:image" content="https:\/\/[^"]+\/images\/challenge\.png/);
  await p.close();
 });
@@ -296,11 +313,13 @@ test('PNG retry, history persistence and a two-client room',{timeout:30000},asyn
  assert.equal(await p.locator('#parade').isVisible(),false);
  await p.click('#result-share');
  await p.waitForSelector('#share-send');
+ assert.match(await p.getAttribute('#share-preview','alt'),/^Solved No Q board/);
+ assert.equal(await p.getAttribute('#share-save','download'),'no-q.png');
  await p.click('#share-send');await p.click('#share-time');await p.click('#share-send');
  const shares=await p.evaluate(()=>window.shares);
  assert.equal(shares.length,2);
  for(const [keys,name,type,size] of shares){
-  assert.deepEqual(keys,['files']);assert.equal(name,'qless.png');assert.equal(type,'image/png');assert(size>2000);
+  assert.deepEqual(keys,['files']);assert.equal(name,'no-q.png');assert.equal(type,'image/png');assert(size>2000);
  }
  await p.close();
  const fresh=await ctx.newPage();fresh.setDefaultTimeout(5000);await fresh.goto(base);

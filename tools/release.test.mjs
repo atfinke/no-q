@@ -21,7 +21,7 @@ test('the local game serves the page and a test dictionary',async()=>{
  assert.equal(page.status,200);
  const html=await page.text();
  assert.doesNotMatch(html,/how-open|How to play|Count plays in this tab|challenge-alert|Session stats/);
- assert.match(html,/<title>Q-Less .*word dice game online<\/title>/);
+ assert.match(html,/<title>No Q .*word dice game online<\/title>/);
  const words=await worker.fetch(new Request('http://localhost/wordlist.txt'),{});
  assert.equal(words.status,200);
  assert.match(await words.text(),/SNOWBALL/);
@@ -38,9 +38,17 @@ test('crawler metadata and Home Screen icons use the configured origin and never
   assert.equal(page.headers.has('X-Robots-Tag'),path!=='/');
   assert.equal(html.includes('application/ld+json'),path==='/');
   assert(!html.includes(code));
-  assert.match(html,/property="og:site_name" content="Q-Less"/);
+  assert.match(html,/property="og:site_name" content="No Q"/);
+  assert.match(html,/<meta name="apple-mobile-web-app-title" content="No Q">/);
+  assert.match(html,/<title>No Q \| /);
+  assert.equal(html.match(/property="og:image:alt" content="([^"]+)"/)[1],
+   {home:'No Q',together:'No Q Together',challenge:'No Q Challenge'}[image]);
+  if(path==='/'){
+   const game=JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1]);
+   assert.equal(game.name,'No Q');
+  }
   const caption=html.match(/property="og:title" content="([^"]+)"/)[1];
-  assert.equal(caption,{home:'Play Qless',together:'Join the game',challenge:'Can you solve this roll?'}[image]);
+  assert.equal(caption,{home:'Play No Q',together:'Join the game',challenge:'Can you solve this roll?'}[image]);
   const url=new URL(html.match(/property="og:image" content="([^"]+)"/)[1]);
   assert.equal(url.protocol,'https:');
   assert.equal(url.pathname,'/images/'+image+'.png');
@@ -56,6 +64,8 @@ test('crawler metadata and Home Screen icons use the configured origin and never
  // Only the challenge GET attempts a lookup. HEAD and unnamed rooms skip it.
  assert.equal(queries,1);
  const manifest=await (await read('/manifest.webmanifest')).json();
+ assert.equal(manifest.name,'No Q');
+ assert.equal(manifest.short_name,'No Q');
  assert.equal(manifest.id,'/');
  assert.equal(manifest.start_url,'/');
  assert.equal(manifest.display,'standalone');

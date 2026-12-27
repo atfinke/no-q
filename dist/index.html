@@ -6,7 +6,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/images/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/images/icon-180.png">
-<meta name="apple-mobile-web-app-title" content="Q-Less">
+<meta name="apple-mobile-web-app-title" content="No Q">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#172a25">
 <style>
@@ -33,14 +33,14 @@ body:has(#rooms[open]) #mode-solo{background:transparent;color:#c6d2c9}
 @media(hover:hover){.play-mode button:not([aria-pressed=true]):not(:disabled):hover{background:#30463b;color:#f5f4e9}}
 
 
-.brand-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--mint);color:var(--ink);font-weight:850;transform:rotate(-8deg);box-shadow:0 2px 0 #8cae4a}
+.brand-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--mint);color:var(--ink);font-weight:850;letter-spacing:normal;transform:rotate(-8deg);box-shadow:0 2px 0 #8cae4a}
 .header-meta{grid-column:3;justify-self:end;display:flex;align-items:center;justify-content:flex-end;gap:9px;white-space:nowrap}
 #room-count{display:inline-flex;align-items:center;gap:4px;color:#d8e4d9;font-size:.875rem;font-weight:720;font-variant-numeric:tabular-nums;line-height:1}
 :is(#room-count,#challenge-count) svg{width:15px;height:15px;fill:currentColor;flex:none}
 #clock{padding:5px 9px;border:1px solid var(--line);border-radius:9px;color:var(--muted);font-variant-numeric:tabular-nums;font-weight:700;line-height:1.2;pointer-events:none}
 #clock.solved{background:var(--mint);color:var(--ink);border-color:var(--mint)}
 #clock-toggle[aria-pressed="true"]{color:var(--mint)}
-h1{display:flex;align-items:center;gap:4px;margin:0;font-size:1.35rem;font-weight:820;letter-spacing:-.055em}
+h1{display:flex;align-items:center;gap:.24em;margin:0;font-size:1.35rem;font-weight:820;letter-spacing:-.055em}
 @media(max-width:360px){
  .topbar{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
  .brand-mark{width:26px;height:26px}h1{font-size:1.15rem}
@@ -57,8 +57,8 @@ h1{display:flex;align-items:center;gap:4px;margin:0;font-size:1.35rem;font-weigh
  #clock{padding-inline:5px;font-size:.875rem}
 }
 @container (max-width:19rem){
- .brand h1 span:last-child{display:none}
- .brand-mark{width:29px;height:29px;font-size:20px}
+ .brand h1{font-size:17px}
+ .brand-mark{width:24px;height:24px;border-radius:6px}
  .play-mode button{padding-inline:5px;font-size:min(.875rem,4.8cqi)}
  #room-count,#clock{font-size:min(.875rem,4.8cqi)}
 }
@@ -484,7 +484,7 @@ body:has(#review[open][data-review-state=solved]) #table .die{visibility:hidden}
 <link rel="stylesheet" href="./history.css">
 </head><body><main>
 <div id="table" role="group" aria-label="Dice tabletop" aria-describedby="dice-help"><canvas id="grid" aria-hidden="true"></canvas></div><div id="room-health" hidden><span id="room-health-text" role="status"></span><button id="room-rejoin" type="button" hidden>Rejoin</button></div>
-<header class="topbar"><div class="brand"><h1 aria-label="Q-Less"><span class="brand-mark">Q</span><span>less</span></h1></div><div class="play-mode" role="group" aria-label="Play Mode"><button id="mode-solo" type="button" aria-pressed="true">Solo</button><button id="mode-together" type="button" aria-pressed="false" aria-haspopup="dialog" aria-controls="rooms">Together</button></div><a id="challenge-exit" class="control" href="/" aria-label="Exit Challenge" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Exit Challenge</a><div class="header-meta"><div id="room-count" role="status" aria-atomic="true" hidden><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="5.2" r="3.2"/><path d="M3.2 16.8v-.7a6.8 6.8 0 0 1 13.6 0v.7a1.2 1.2 0 0 1-1.2 1.2H4.4a1.2 1.2 0 0 1-1.2-1.2Z"/></svg><span id="room-count-number" aria-hidden="true"></span><span id="room-count-label" class="sr-only"></span></div><div id="clock" role="timer" aria-label="Elapsed time"></div></div></header><div class="dock"><nav class="toolbar" aria-label="Dice controls">
+<header class="topbar"><div class="brand"><h1 aria-label="No Q"><span>No</span> <span class="brand-mark">Q</span></h1></div><div class="play-mode" role="group" aria-label="Play Mode"><button id="mode-solo" type="button" aria-pressed="true">Solo</button><button id="mode-together" type="button" aria-pressed="false" aria-haspopup="dialog" aria-controls="rooms">Together</button></div><a id="challenge-exit" class="control" href="/" aria-label="Exit Challenge" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Exit Challenge</a><div class="header-meta"><div id="room-count" role="status" aria-atomic="true" hidden><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="5.2" r="3.2"/><path d="M3.2 16.8v-.7a6.8 6.8 0 0 1 13.6 0v.7a1.2 1.2 0 0 1-1.2 1.2H4.4a1.2 1.2 0 0 1-1.2-1.2Z"/></svg><span id="room-count-number" aria-hidden="true"></span><span id="room-count-label" class="sr-only"></span></div><div id="clock" role="timer" aria-label="Elapsed time"></div></div></header><div class="dock"><nav class="toolbar" aria-label="Dice controls">
 <button id="roll" class="control icon-only" type="button" title="Reroll all dice"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 8h.01m8 0h.01m-4 4h.01m-4 4h.01m8 0h.01" stroke-width="2.4"/></svg><span class="label">Reroll</span></button>
 <button id="clock-toggle" class="control icon-only" type="button" title="Hide Timer" aria-label="Timer" aria-pressed="true"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M10 2h4m-2 7v4l3 2"/></svg><span class="label">Show timer</span></button>
 <button id="check" class="control icon-only" type="button" title="Word Check" aria-label="Word Check" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6.7c-2.6-2.4-5.5-2.9-9-1.6v13.2c3.5-1.3 6.4-.8 9 1.6 2.6-2.4 5.5-2.9 9-1.6V5.1c-3.5-1.3-6.4-.8-9 1.6Zm0 0v13.2"/><path d="M6.5 9.2c1.1-.1 2.1.2 3 .8m5 0c.9-.6 1.9-.9 3-.8"/></svg></button>

@@ -94,13 +94,14 @@ export function drawBoard(ctx,board,rect,gridRect,highlight){
 
 function wordmark(ctx,x,y){
  ctx.save();
- ctx.translate(x,y);
+ // Center the full wordmark about x, including the space before the die.
+ type(ctx,'No',x-54,y,ivory,'820 66px',92);
+ ctx.translate(x+54,y);
  ctx.rotate(-8*Math.PI/180);
  box(ctx,-46,-41,92,92,22,'#8cae4a');
  box(ctx,-46,-46,92,92,22,mint);
  type(ctx,'Q',0,0,ink,'850 68px',83);
  ctx.restore();
- type(ctx,'less',x+125,y,ivory,'820 74px',145);
 }
 
 function renderImage(board,time,url){
@@ -108,7 +109,7 @@ function renderImage(board,time,url){
  canvas.width=canvas.height=1200;
  const ctx=canvas.getContext('2d');
  ctx.fillStyle='#172a25';ctx.fillRect(0,0,1200,1200);
- wordmark(ctx,time?126:525,119);
+ wordmark(ctx,time?180:600,119);
  if(time){
   ctx.font='750 51px system-ui,sans-serif';
   const width=ctx.measureText(time).width+68;
@@ -142,7 +143,7 @@ async function preparePreview(tiles,label,url,words,filename){
   const blob=await new Promise(resolve=>renderImage(tiles,label,url).toBlob(resolve,'image/png'));
   if(!blob)return null;
   image.id='share-preview';
-  image.alt='Solved Q-Less board: '+words+(label?' in '+label:'');
+  image.alt='Solved No Q board: '+words+(label?' in '+label:'');
   image.src=URL.createObjectURL(blob);
   await image.decode();
   let data=null;
@@ -162,7 +163,7 @@ export async function openShare(solution){
  const parent=document.querySelector('dialog[open]');
  const opener=parent?document.activeElement:document.getElementById('share-open');
  const {tiles,time,includeTime}=shareSnapshot(solution);
- const url=publicHome(document.querySelector('meta[name="qless-home"]')?.content);
+ const url=publicHome(document.querySelector('meta[name="game-home"]')?.content);
  const words=wordsOnBoard(tiles).words.map(w=>w.word).join(', ');
  const dialog=document.createElement('dialog');
  dialog.id='share-solution';
@@ -176,7 +177,7 @@ export async function openShare(solution){
   <div class="share-options">
    <label>Include time<input type="checkbox" id="share-time"></label>
    <footer>
-    <a id="share-save" class="panel-action" download="qless.png"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save Image</a>
+    <a id="share-save" class="panel-action" download="no-q.png"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save Image</a>
     <button id="share-send" type="button" class="panel-action main-action" hidden>Share</button>
    </footer>
    <p role="status"></p>

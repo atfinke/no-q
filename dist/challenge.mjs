@@ -473,7 +473,7 @@ export function createChallenges(headers,storage,clockVisible){
    const header=node('div',null,'challenge-host');
    header.append(node('strong',preview.name),node('span',dayHeading(preview.createdAt)));
    appendSolveTime(header,preview,clockVisible());
-   current=show('Q-Less Challenge',[header,node('p','Solve to see everyone’s boards.'),
+   current=show('Challenge',[header,node('p','Solve to see everyone’s boards.'),
     options,action],{view:'landing'});
   }catch{if(current===run)failed(()=>land(code,play))}
   finally{clearTimeout(slow)}

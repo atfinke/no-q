@@ -1,8 +1,8 @@
 // Invite previews use only the sender's display name. The artwork is static.
 const previews={
- home:['Play Qless','A word dice game for one or more players.','Qless'],
- together:['Join the game','Play together on the same board.','Qless Together'],
- challenge:['Can you solve this roll?','Try a twelve-die challenge.','Qless Challenge']
+ home:['Play No Q','A word dice game for one or more players.','No Q'],
+ together:['Join the game','Play together on the same board.','No Q Together'],
+ challenge:['Can you solve this roll?','Try a twelve-die challenge.','No Q Challenge']
 };
 async function inviteCaption(kind,params,db){
  const fallback=previews[kind][0];
@@ -17,7 +17,7 @@ async function inviteCaption(kind,params,db){
      WHERE r.code=? AND r.expires>? AND p.id=?`).bind(params.get('room'),Date.now(),from).first();
   const name=row?.name?.replace(/[\p{Cc}\p{Bidi_Control}]/gu,' ').replace(/\s+/gu,' ').trim();
   if(!name||name.toLowerCase()==='player')return fallback;
-  return kind==='challenge'?name+' challenged you to Qless':'Join '+name+'’s game';
+  return kind==='challenge'?name+' challenged you to No Q':'Join '+name+'’s game';
  }catch{return fallback}
 }
 function escapeAttribute(text){
@@ -28,13 +28,13 @@ async function metadata(url,privatePage,db){
   hex(url.searchParams.get('room'),32)?'together':'home';
  const [label,description,alt]=previews[kind];
  const caption=await inviteCaption(kind,url.searchParams,db);
- const image=home+'/images/'+kind+'.png?v=5';
- const title=kind==='home'?'Q-Less | Play the word dice game online':'Q-Less | '+label;
+ const image=home+'/images/'+kind+'.png?v=6';
+ const title=kind==='home'?'No Q | Play the word dice game online':'No Q | '+label;
  return `<title>${title}</title>
 <meta name="description" content="${description}">
 <link rel="canonical" href="${home}/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Q-Less">
+<meta property="og:site_name" content="No Q">
 <meta property="og:title" content="${escapeAttribute(caption)}">
 <meta property="og:description" content="${description}">
 <meta property="og:image" content="${image}">
@@ -45,7 +45,7 @@ async function metadata(url,privatePage,db){
 ${privatePage?'<meta name="robots" content="noindex,nofollow">':
  `<meta property="og:url" content="${home}/">
 <script type="application/ld+json">${JSON.stringify({
- '@context':'https://schema.org','@type':'Game',name:'Q-Less',description,url:home+'/',image
+ '@context':'https://schema.org','@type':'Game',name:'No Q',description,url:home+'/',image
 })}</script>`}`;
 }
 async function serveAsset(url,head,db){

@@ -320,10 +320,10 @@ test('challenge previews name the sender without revealing the roll or opening i
  const {call,DB}=setup(t);
  const read=path=>worker.fetch(new Request('https://example.test'+path),{DB});
  for(const [name,caption] of [
-  ['Alex','Alex challenged you to Qless'],
+  ['Alex','Alex challenged you to No Q'],
   ['','Can you solve this roll?'],
   ['Player','Can you solve this roll?'],
-  ['Zoë "A" & <B> $\'','Zoë &quot;A&quot; &amp; &lt;B&gt; $\' challenged you to Qless']
+  ['Zoë "A" & <B> $\'','Zoë &quot;A&quot; &amp; &lt;B&gt; $\' challenged you to No Q']
  ]){
   const {code}=await call(host,{...create,name,elapsedMs:687654});
   const page=await read('/?challenge='+code+'&name=NeverVisible');
@@ -335,7 +335,7 @@ test('challenge previews name the sender without revealing the roll or opening i
   assert(!html.includes('<B>'));
   const url=new URL(html.match(/property="og:image" content="([^"]+)"/)[1]);
   assert.equal(url.pathname,'/images/challenge.png');
-  assert.match(html,/property="og:image:alt" content="Qless Challenge"/);
+  assert.match(html,/property="og:image:alt" content="No Q Challenge"/);
   const response=await read(url.pathname+url.search);
   assert.equal(response.headers.get('content-type'),'image/png');
   assert.deepEqual(Buffer.from(await response.arrayBuffer()),

@@ -96,7 +96,7 @@ test('public homepage cannot include the current room, credentials or a local ho
 });
 
 test('file sharing sends only the image even when mixed sharing reports support',()=>{
- const file=new File(['image'],'qless.png',{type:'image/png'});
+ const file=new File(['image'],'no-q.png',{type:'image/png'});
  const share=()=>assert.fail('capability checks cannot open the share sheet');
  assert.equal(shareData(file,{}),null);
  assert.equal(shareData(file,{share,canShare:()=>false}),null);
@@ -108,7 +108,7 @@ test('file sharing sends only the image even when mixed sharing reports support'
 });
 
 test('a failed capability probe leaves a file-only share or a normal image download',()=>{
- const file=new File(['image'],'qless.png',{type:'image/png'});
+ const file=new File(['image'],'no-q.png',{type:'image/png'});
  const platform={
   share:()=>assert.fail('Preparing a preview should not open the share sheet'),
   canShare(data){
