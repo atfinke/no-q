@@ -433,6 +433,14 @@ test('challenge board reactions are private, reversible, keyboard accessible and
   for(const p of pages)p.on('pageerror',e=>errors.push(e.message));
   const beaButton=ari.getByRole('button',{name:'Like Bea’s board'});
   assert.equal(await beaButton.getAttribute('aria-pressed'),'false');
+  const reactionStyle=button=>button.evaluate(el=>{
+   const style=getComputedStyle(el),icon=getComputedStyle(el.querySelector('.icon'));
+   const count=getComputedStyle(el.querySelector('.like-count'));
+   const {width,height}=el.getBoundingClientRect();
+   return {frame:[style.backgroundColor,style.borderColor,count.color,width,height],heart:icon.fill};
+  });
+  const unlikedStyle=await reactionStyle(beaButton);
+  assert.equal(unlikedStyle.heart,'none');
   assert.equal(await card(ari,'You').locator('button.board-like').count(),0);
   await ari.screenshot({path:'.qa/board-likes-desktop-unliked.png'});
   await bea.screenshot({path:'.qa/board-likes-mobile-unliked.png'});
@@ -440,6 +448,10 @@ test('challenge board reactions are private, reversible, keyboard accessible and
   await ari.keyboard.press('Space');
   await ari.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"]').getAttribute('aria-pressed')==='true');
   assert.equal(await beaButton.getAttribute('aria-pressed'),'true');
+  const likedStyle=await reactionStyle(beaButton);
+  assert.deepEqual(likedStyle.frame,unlikedStyle.frame);
+  assert.notEqual(likedStyle.heart,'none');
+  assert(await beaButton.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle==='solid'));
   assert.equal(await card(ari,'Bea').locator('.like-count').textContent(),'1');
   assert.equal(await card(ari,'Bea').locator('.like-summary').textContent(),'1 like');
   // A separate completed browser likes the same board; the existing
@@ -449,6 +461,8 @@ test('challenge board reactions are private, reversible, keyboard accessible and
   await cam.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"]').getAttribute('aria-pressed')==='true');
   await ari.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"] .like-count')?.textContent==='2',{},{timeout:18000});
   assert.equal(await card(ari,'Bea').locator('.like-summary').textContent(),'2 likes');
+  // Show the ordinary selected state in the PR, independently of keyboard focus.
+  await beaButton.evaluate(el=>el.blur());
   await ari.screenshot({path:'.qa/board-likes-desktop-liked.png'});
   await bea.reload();await bea.waitForSelector('.player-board:nth-child(3)');
   assert.equal(await card(bea,'You').locator('.like-count').textContent(),'2');
