@@ -1,7 +1,7 @@
 import {cell} from './board.mjs';
 import {wordsOnBoard} from './rules.mjs';
 import {boardImage,appendSolveTime} from './history.mjs';
-import {comparisonPreloader,definitionFor,definitionText} from './definitions.mjs';
+import {comparisonPreloader,definitionFor,resultDefinition} from './definitions.mjs';
 
 const unique=words=>[...new Set(words)];
 const title=word=>word[0]+word.slice(1).toLowerCase();
@@ -75,7 +75,7 @@ export function boardDetails(player,update){
    meanings.forEach((meaning,index)=>{
     if(!meaning)return;
     const item=list.children[index];
-    const desc=el('p','',definitionText(meaning,true));
+    const desc=el('p','',resultDefinition(meaning.text));
     const source=el('a','',meaning.part);
     source.href=meaning.source;source.target='_blank';source.rel='noreferrer';
     source.setAttribute('aria-label',words[index]+' '+meaning.part+' on Wiktionary');
