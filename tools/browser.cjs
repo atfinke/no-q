@@ -110,6 +110,9 @@ test('independent profiles share times, read alerts and prefetch authorized comp
   return page;
  };
  const [a,b,c]=await Promise.all([ctx(0,390),ctx(1,320),ctx(2,1060)]);
+ // Keep the host's Solo dice apart so a random word cannot prefetch on load or reload.
+ const solo=board.map((die,i)=>({...die,x:(i%4)*120,y:Math.floor(i/4)*120}));
+ await a.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),solo);
  const {code}=await post(0,'create',{board,name:'Ari',mode:'physical'});
  const url=base+'?challenge='+code;
  await a.goto(base);await b.goto(url);
@@ -263,6 +266,27 @@ test('cold resume restores before first paint and keeps touch working',{timeout:
  }
 });
 
+test('reopening Word Check before its close event keeps the new lookup',{timeout:15000},async()=>{
+ const p=await browser.newPage({reducedMotion:'reduce'});
+ const dice=board.map((die,i)=>i?die:{...die,x:die.x+120});
+ const dictionary=Promise.withResolvers();
+ await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ await p.route('**/wordlist.txt*',async r=>{await dictionary.promise;await r.continue()});
+ try{
+  await p.goto(base);
+  await p.click('#check');
+  await p.waitForSelector('#review[open][data-review-state="checking"]');
+  await p.evaluate(()=>new Promise(resolve=>{
+   document.querySelector('#review').addEventListener('close',()=>resolve(),{once:true});
+   document.querySelector('#close-review').click();
+   document.querySelector('#check').click();
+  }));
+  dictionary.resolve();
+  await p.waitForSelector('#review[open][data-review-state="results"] .word-head',{timeout:5000});
+ }finally{dictionary.resolve();await p.close()}
+});
+
 test('panel exits reverse once, restore input and respect reduced motion',async()=>{
  const p=await browser.newPage();
  p.setDefaultTimeout(3000);
@@ -312,7 +336,8 @@ test('PNG retry, history persistence and a two-client room',{timeout:30000},asyn
  assert.equal(await p.locator('#table [data-die]:visible').count(),0);
  assert.equal(await p.locator('#parade').isVisible(),false);
  await p.click('#result-share');
- await p.waitForSelector('#share-send');
+ // Chromium can take over six seconds to encode the two real PNGs on a busy runner.
+ await p.waitForSelector('#share-send',{timeout:10000});
  assert.match(await p.getAttribute('#share-preview','alt'),/^Solved No Q board/);
  assert.equal(await p.getAttribute('#share-save','download'),'no-q.png');
  await p.click('#share-send');await p.click('#share-time');await p.click('#share-send');
@@ -408,14 +433,46 @@ test('a fresh profile ignores prior game data and keeps its own identity on relo
  await p.close();
 });
 
-test('D and H use the existing dialogs, respect play and text entry, and persist opt-out',async()=>{
+test('CHROMES shows an attributed base definition in results and Word Check',async()=>{
+ const {assignDice}=await import('../dist/dice.mjs');
+ const dice=assignDice(['.....R.','.....I.','...F.L.','CHROMES','...B...'].flatMap((row,y)=>
+  [...row].flatMap((letter,x)=>letter==='.'?[]:[{letter,x,y}]))).map(d=>({...d,z:d.id}));
+ const p=await browser.newPage({viewport:{width:390,height:780},reducedMotion:'reduce'});
+ await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
+ await p.route('**/api.dictionaryapi.dev/**',r=>{
+  const word=r.request().url().split('/').at(-1);
+  if(word==='chromes')return r.fulfill({status:404});
+  return r.fulfill({json:[{word,license:{name:'CC BY-SA 3.0'},sourceUrls:['https://en.wiktionary.org/wiki/'+word],
+   meanings:[{partOfSpeech:'noun',definitions:[{definition:word==='chrome'?'Chromium.':'A sample definition.'}]}]}]});
+ });
+ await p.goto(base);
+ const row=p.locator('#review-list li').filter({hasText:'Chromes'});
+ await row.getByText('Form of chrome: Chromium.').waitFor({timeout:5000});
+ assert.equal(await row.locator('a').getAttribute('href'),'https://en.wiktionary.org/wiki/chrome');
+ await p.click('#keep-playing');
+ await p.click('#check');
+ await row.getByText('Form of chrome: Chromium.').waitFor({timeout:5000});
+ assert.equal(await row.getByRole('link').innerText(),'base form');
+ assert.equal(await row.getByRole('link').getAttribute('href'),'https://en.wiktionary.org/wiki/chrome');
+ await p.close();
+});
+
+test('D and H use the existing dialogs without adding toolbar controls or visible hints',async()=>{
  const cells=[[2,4],[1,0],[0,1],[1,1],[1,4],[0,0],[3,0],[0,4],[6,6],[3,4],[2,0],[4,0]];
  const dice=board.map((die,i)=>({...die,x:cells[i][0]*60,y:cells[i][1]*60}));
- const p=await browser.newPage({viewport:{width:390,height:780},reducedMotion:'reduce'});
+ const p=await browser.newPage({viewport:{width:1024,height:780},reducedMotion:'reduce'});
  await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
  await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
  await p.goto(base);
  await p.waitForSelector('[data-die]');
+ assert.equal(await p.locator('#shortcuts-toggle').count(),0);
+ for(const [id,title,key] of [['check','Word Check','D'],['history-open','Game History','H']]){
+  const button=p.locator('#'+id);
+  assert.equal(await button.getAttribute('title'),title);
+  assert.equal(await button.getAttribute('aria-keyshortcuts'),key);
+  const hints=await button.evaluate(el=>['::before','::after'].map(side=>getComputedStyle(el,side).content));
+  assert(!hints.includes('"'+key+'"'));
+ }
  await p.keyboard.press('d');
  await p.waitForSelector('#review[open]');
  await p.keyboard.press('h');
@@ -445,21 +502,16 @@ test('D and H use the existing dialogs, respect play and text entry, and persist
  assert.equal(await p.locator('#history-dialog[open]').count(),0);
  await p.mouse.up();
 
- await p.click('#shortcuts-toggle');
- assert.equal(await p.locator('#shortcuts-toggle').getAttribute('aria-pressed'),'false');
- assert.equal(await p.locator('#check').getAttribute('aria-keyshortcuts'),null);
+ await p.setViewportSize({width:390,height:780});
  await p.reload();
- assert.equal(await p.locator('#shortcuts-toggle').getAttribute('aria-pressed'),'false');
- await p.keyboard.press('d');await p.keyboard.press('h');
- assert.equal(await p.locator('#review[open],#history-dialog[open]').count(),0);
+ await p.waitForSelector('[data-die]');
+ assert.equal(await p.locator('#shortcuts-toggle').count(),0);
 
  const rightmost=await p.locator('[data-die]').evaluateAll(dice=>
   dice.sort((a,b)=>b.getBoundingClientRect().x-a.getBoundingClientRect().x)[0].dataset.die);
  const moving=p.locator('[data-die="'+rightmost+'"]'),before=await moving.getAttribute('aria-label');
  await moving.press('ArrowRight');
  assert.notEqual(await moving.getAttribute('aria-label'),before);
- await p.click('#shortcuts-toggle');
- assert.equal(await p.locator('#check').getAttribute('aria-keyshortcuts'),'D');
  await p.keyboard.press('d');
  await p.waitForSelector('#review[open]');
  await p.close();
