@@ -266,6 +266,27 @@ test('cold resume restores before first paint and keeps touch working',{timeout:
  }
 });
 
+test('reopening Word Check before its close event keeps the new lookup',{timeout:15000},async()=>{
+ const p=await browser.newPage({reducedMotion:'reduce'});
+ const dice=board.map((die,i)=>i?die:{...die,x:die.x+120});
+ const dictionary=Promise.withResolvers();
+ await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ await p.route('**/wordlist.txt*',async r=>{await dictionary.promise;await r.continue()});
+ try{
+  await p.goto(base);
+  await p.click('#check');
+  await p.waitForSelector('#review[open][data-review-state="checking"]');
+  await p.evaluate(()=>new Promise(resolve=>{
+   document.querySelector('#review').addEventListener('close',()=>resolve(),{once:true});
+   document.querySelector('#close-review').click();
+   document.querySelector('#check').click();
+  }));
+  dictionary.resolve();
+  await p.waitForSelector('#review[open][data-review-state="results"] .word-head',{timeout:5000});
+ }finally{dictionary.resolve();await p.close()}
+});
+
 test('panel exits reverse once, restore input and respect reduced motion',async()=>{
  const p=await browser.newPage();
  p.setDefaultTimeout(3000);
@@ -433,5 +454,65 @@ test('CHROMES shows an attributed base definition in results and Word Check',asy
  await row.getByText('Form of chrome: Chromium.').waitFor({timeout:5000});
  assert.equal(await row.getByRole('link').innerText(),'base form');
  assert.equal(await row.getByRole('link').getAttribute('href'),'https://en.wiktionary.org/wiki/chrome');
+ await p.close();
+});
+
+test('D and H use the existing dialogs without adding toolbar controls or visible hints',async()=>{
+ const cells=[[2,4],[1,0],[0,1],[1,1],[1,4],[0,0],[3,0],[0,4],[6,6],[3,4],[2,0],[4,0]];
+ const dice=board.map((die,i)=>({...die,x:cells[i][0]*60,y:cells[i][1]*60}));
+ const p=await browser.newPage({viewport:{width:1024,height:780},reducedMotion:'reduce'});
+ await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ await p.goto(base);
+ await p.waitForSelector('[data-die]');
+ assert.equal(await p.locator('#shortcuts-toggle').count(),0);
+ for(const [id,title,key] of [['check','Word Check','D'],['history-open','Game History','H']]){
+  const button=p.locator('#'+id);
+  assert.equal(await button.getAttribute('title'),title);
+  assert.equal(await button.getAttribute('aria-keyshortcuts'),key);
+  const hints=await button.evaluate(el=>['::before','::after'].map(side=>getComputedStyle(el,side).content));
+  assert(!hints.includes('"'+key+'"'));
+ }
+ await p.keyboard.press('d');
+ await p.waitForSelector('#review[open]');
+ await p.keyboard.press('h');
+ assert.equal(await p.locator('#history-dialog[open]').count(),0);
+ await p.keyboard.press('Escape');
+ await p.waitForSelector('#review[open]',{state:'detached'});
+ await p.keyboard.press('h');
+ await p.waitForSelector('#history-dialog[open]');
+ await p.keyboard.press('d');
+ assert.equal(await p.locator('#review[open]').count(),0);
+ await p.keyboard.press('Escape');
+ await p.waitForSelector('#history-dialog[open]',{state:'detached'});
+
+ await p.click('#mode-together');
+ await p.waitForSelector('#rooms[open]');
+ await p.locator('#player-name').fill('');
+ await p.locator('#player-name').pressSequentially('dh');
+ assert.equal(await p.locator('#player-name').inputValue(),'dh');
+ assert.equal(await p.locator('#review[open],#history-dialog[open]').count(),0);
+ await p.click('#close-room');
+ await p.waitForSelector('#rooms[open]',{state:'detached'});
+
+ const die=p.locator('[data-die="0"]'),box=await die.boundingBox();
+ await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
+ await p.mouse.down();
+ await p.keyboard.press('h');
+ assert.equal(await p.locator('#history-dialog[open]').count(),0);
+ await p.mouse.up();
+
+ await p.setViewportSize({width:390,height:780});
+ await p.reload();
+ await p.waitForSelector('[data-die]');
+ assert.equal(await p.locator('#shortcuts-toggle').count(),0);
+
+ const rightmost=await p.locator('[data-die]').evaluateAll(dice=>
+  dice.sort((a,b)=>b.getBoundingClientRect().x-a.getBoundingClientRect().x)[0].dataset.die);
+ const moving=p.locator('[data-die="'+rightmost+'"]'),before=await moving.getAttribute('aria-label');
+ await moving.press('ArrowRight');
+ assert.notEqual(await moving.getAttribute('aria-label'),before);
+ await p.keyboard.press('d');
+ await p.waitForSelector('#review[open]');
  await p.close();
 });
