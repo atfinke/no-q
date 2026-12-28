@@ -2105,8 +2105,7 @@ if(roomId()){
  }
 }else autoCheckSolo();
 }
-setupShortcuts(document,()=>!dice.length||active.size>0||!!rolling||staging||
- document.querySelector('main').inert||!!document.querySelector('dialog[open]'));
+setupShortcuts(document,()=>!dice.length||active.size>0||!!rolling||staging||document.querySelector('main').inert);
 window.addEventListener('load',()=>{
  const warm=()=>{lookupWords([]).catch(()=>{})};
  if('requestIdleCallback' in window)requestIdleCallback(warm,{timeout:700});else setTimeout(warm,0);

@@ -7,8 +7,20 @@ function fixture(){
   title,attrs:new Map(),clicks:0,setAttribute(key,value){this.attrs.set(key,value)},
   click(){this.clicks++}
  });
- const buttons={check:button('Word Check'),'history-open':button('Game History')};
- const doc={getElementById:id=>buttons[id],addEventListener:(name,handle)=>{assert.equal(name,'keydown');doc.handler=handle}};
+ const buttons={
+  check:button('Word Check'),'history-open':button('Game History'),
+  'close-review':button('Close word check'),'history-done':button('Close history')
+ };
+ const dialogs={review:{open:false},'history-dialog':{open:false},rooms:{open:false}};
+ const list={hidden:false};
+ const doc={
+  getElementById:id=>id==='history-list'?list:buttons[id]??dialogs[id],
+  querySelectorAll(selector){
+   assert.equal(selector,'dialog[open]');
+   return Object.values(dialogs).filter(dialog=>dialog.open);
+  },
+  addEventListener(name,handle){assert.equal(name,'keydown');doc.handler=handle}
+ };
  let blocked=false;
  setupShortcuts(doc,()=>blocked);
  const key=(key,options={})=>{
@@ -16,7 +28,7 @@ function fixture(){
   doc.handler({key,preventDefault:()=>{prevented=true},...options});
   return prevented;
  };
- return {buttons,doc,key,block:()=>{blocked=true}};
+ return {buttons,dialogs,list,doc,key,block:()=>{blocked=true}};
 }
 
 test('D and H invoke the existing buttons once without changing their tooltips',()=>{
@@ -62,4 +74,34 @@ test('shortcuts skip disabled, hidden or inert controls and blocked play',()=>{
  block();
  assert.equal(key('d'),false);
  assert.equal(buttons.check.clicks+buttons['history-open'].clicks,0);
+});
+
+test('only the matching shortcut clicks the open view’s close button',()=>{
+ const {buttons,dialogs,key}=fixture();
+ dialogs.review.open=true;
+ assert.equal(key('h'),false);
+ assert.equal(key('d'),true);
+ assert.equal(buttons['close-review'].clicks,1);
+ dialogs.review.open=false;
+ dialogs['history-dialog'].open=true;
+ assert.equal(key('d'),false);
+ assert.equal(key('h'),true);
+ assert.equal(buttons['history-done'].clicks,1);
+ assert.equal(buttons.check.clicks+buttons['history-open'].clicks,0);
+});
+
+test('shortcuts leave solved results, History subviews and stacked dialogs open',()=>{
+ const {buttons,dialogs,list,key}=fixture();
+ dialogs.review.open=true;
+ buttons['close-review'].hidden=true;
+ assert.equal(key('d'),false);
+ dialogs.review.open=false;
+ dialogs['history-dialog'].open=true;
+ list.hidden=true;
+ assert.equal(key('h'),false);
+ list.hidden=false;
+ dialogs.rooms.open=true;
+ assert.equal(key('h'),false);
+ assert.equal(key('d'),false);
+ assert.equal(buttons['close-review'].clicks+buttons['history-done'].clicks,0);
 });
