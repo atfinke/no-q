@@ -241,6 +241,20 @@ async function listChallenges(db,device,offset,alerts,first){
  if(more)return json({challenges,more,laterUnread:!!results[0].later_unread,...extra});
  return json({challenges,more,...extra});
 }
+const validBoardId=id=>id==='host'||hex(id,32);
+// Keep attribution in the private table, but expose only the total and
+// this viewer's own state. Limit each comparison/poll to visible boards.
+async function challengeLikes(db,code,ids,viewer){
+ const grouped=Object.fromEntries(ids.map(id=>[id,{count:0,liked:false}]));
+ const {results}=await db.prepare(`
+  SELECT board_id,COUNT(*) AS count,MAX(liker_id=?) AS liked
+  FROM qchallenge_likes
+  WHERE code=? AND board_id IN (SELECT value FROM json_each(?))
+  GROUP BY board_id
+ `).bind(viewer,code,JSON.stringify(ids)).all();
+ for(const {board_id,count,liked} of results)grouped[board_id]={count,liked:!!liked};
+ return grouped;
+}
 export async function challengeApi(req,db,isSolved=()=>false,wait=()=>{}){
  const a=await readAction(req);
  if(a instanceof Response)return a;
@@ -263,7 +277,7 @@ export async function challengeApi(req,db,isSolved=()=>false,wait=()=>{}){
   return json({code});
  }
  const {code,op}=a;
- if(!['preview','open','start','submit','compare','seen'].includes(op))return error('Unknown challenge action.',400);
+ if(!['preview','open','start','submit','compare','seen','like'].includes(op))return error('Unknown challenge action.',400);
  const host=hex(code,32)&&await query(`
   SELECT owner,name,detail,EXISTS(
    SELECT 1 FROM qchallenge_reads r WHERE r.device=? AND r.code=c.code AND r.board_id='host'
@@ -291,9 +305,16 @@ export async function challengeApi(req,db,isSolved=()=>false,wait=()=>{}){
  if(op==='preview'||op==='open'){
   const preview={name:host.name,...sharedTime(original),startedAt,solved};
   if(op==='preview')return json(preview);
+  const extra={};
+  if(a.likeBoards!==undefined){
+   if(!solved)return error('Solve the challenge to compare boards.',403);
+   if(!Array.isArray(a.likeBoards)||!a.likeBoards.length||a.likeBoards.length>50||
+     a.likeBoards.some(id=>!validBoardId(id)))return error('Invalid board identifiers.',400);
+   extra.likes=await challengeLikes(db,code,[...new Set(a.likeBoards)],owner?'host':attempt.board_id);
+  }
   if(!owner&&!attempt)await query('INSERT OR IGNORE INTO qchallenge_views (device,code,opened_at) VALUES (?,?,?)',device,code,now).run();
   const count=solved?(await query('SELECT 1+COUNT(*) AS n FROM qattempts WHERE code=? AND detail IS NOT NULL',code).first()).n:null;
-  return json({...preview,createdAt:original.solvedAt,count});
+  return json({...preview,createdAt:original.solvedAt,count,...extra});
  }
  if(op==='start')return json({letters:original.letters,startedAt,serverNow:now});
  if(op==='submit'){
@@ -312,6 +333,20 @@ export async function challengeApi(req,db,isSolved=()=>false,wait=()=>{}){
   // Current clients request boards separately, only when Compare opens.
   if(a.ackOnly===true)return json({saved:true});
  }else if(!solved)return error('Solve the challenge to compare boards.',403);
+ if(op==='like'){
+  const {boardId,liked}=a,liker=owner?'host':attempt.board_id;
+  if(!validBoardId(boardId)||typeof liked!=='boolean')return error('Invalid like.',400);
+  if(boardId===liker)return error('Like another player’s board.',400);
+  if(boardId!=='host'&&!await query(
+   'SELECT 1 FROM qattempts WHERE code=? AND board_id=? AND detail IS NOT NULL',code,boardId
+  ).first())return error('Unknown board.',400);
+  // Explicit desired state makes duplicate delivery/retry safe; the primary
+  // key also prevents concurrent requests from creating duplicate likes.
+  if(liked)await query('INSERT OR IGNORE INTO qchallenge_likes(code,board_id,liker_id) VALUES (?,?,?)',code,boardId,liker).run();
+  else await query('DELETE FROM qchallenge_likes WHERE code=? AND board_id=? AND liker_id=?',code,boardId,liker).run();
+  const likes=await challengeLikes(db,code,[boardId],liker);
+  return json({boardId,likes:likes[boardId]});
+ }
  if(op==='seen'){
   if(!Array.isArray(a.boardIds)||!a.boardIds.length||
    a.boardIds.some(id=>id!=='host'&&!hex(id,32)))return error('Invalid board identifiers.',400);
@@ -354,6 +389,10 @@ export async function challengeApi(req,db,isSolved=()=>false,wait=()=>{}){
  };
  const solutions=results.slice(0,take).map(row=>show(row,row.device===device));
  if(!skip)solutions.unshift(show({...host,board_id:'host'},owner));
+ if(op==='compare'&&a.includeLikes===true&&solutions.length){
+  const likes=await challengeLikes(db,code,solutions.map(s=>s.boardId),owner?'host':attempt.board_id);
+  for(const item of solutions)item.likes=likes[item.boardId];
+ }
  return json(results.length>take?{solutions,more:true}:{solutions});
 }
 export {random,json,error,hex,validCoord,validBoard,fitBoard,cursorOf,readAction,deviceId,solution,DAY};

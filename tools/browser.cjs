@@ -110,6 +110,9 @@ test('independent profiles share times, read alerts and prefetch authorized comp
   return page;
  };
  const [a,b,c]=await Promise.all([ctx(0,390),ctx(1,320),ctx(2,1060)]);
+ // Keep the host's Solo dice apart so a random word cannot prefetch on load or reload.
+ const solo=board.map((die,i)=>({...die,x:(i%4)*120,y:Math.floor(i/4)*120}));
+ await a.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),solo);
  const {code}=await post(0,'create',{board,name:'Ari',mode:'physical'});
  const url=base+'?challenge='+code;
  await a.goto(base);await b.goto(url);
@@ -263,6 +266,27 @@ test('cold resume restores before first paint and keeps touch working',{timeout:
  }
 });
 
+test('reopening Word Check before its close event keeps the new lookup',{timeout:15000},async()=>{
+ const p=await browser.newPage({reducedMotion:'reduce'});
+ const dice=board.map((die,i)=>i?die:{...die,x:die.x+120});
+ const dictionary=Promise.withResolvers();
+ await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ await p.route('**/wordlist.txt*',async r=>{await dictionary.promise;await r.continue()});
+ try{
+  await p.goto(base);
+  await p.click('#check');
+  await p.waitForSelector('#review[open][data-review-state="checking"]');
+  await p.evaluate(()=>new Promise(resolve=>{
+   document.querySelector('#review').addEventListener('close',()=>resolve(),{once:true});
+   document.querySelector('#close-review').click();
+   document.querySelector('#check').click();
+  }));
+  dictionary.resolve();
+  await p.waitForSelector('#review[open][data-review-state="results"] .word-head',{timeout:5000});
+ }finally{dictionary.resolve();await p.close()}
+});
+
 test('panel exits reverse once, restore input and respect reduced motion',async()=>{
  const p=await browser.newPage();
  p.setDefaultTimeout(3000);
@@ -382,7 +406,8 @@ test('PNG retry, history persistence and a two-client room',{timeout:30000},asyn
  assert.equal(await p.locator('#table [data-die]:visible').count(),0);
  assert.equal(await p.locator('#parade').isVisible(),false);
  await p.click('#result-share');
- await p.waitForSelector('#share-send');
+ // Chromium can take over six seconds to encode the two real PNGs on a busy runner.
+ await p.waitForSelector('#share-send',{timeout:10000});
  assert.match(await p.getAttribute('#share-preview','alt'),/^Solved No Q board/);
  assert.equal(await p.getAttribute('#share-save','download'),'no-q.png');
  await p.click('#share-send');await p.click('#share-time');await p.click('#share-send');
@@ -476,4 +501,210 @@ test('a fresh profile ignores prior game data and keeps its own identity on relo
  assert.equal(saves,0);
  assert.equal(await p.locator('#move-game').count(),0);
  await p.close();
+});
+
+test('CHROMES shows an attributed base definition in results and Word Check',async()=>{
+ const {assignDice}=await import('../dist/dice.mjs');
+ const dice=assignDice(['.....R.','.....I.','...F.L.','CHROMES','...B...'].flatMap((row,y)=>
+  [...row].flatMap((letter,x)=>letter==='.'?[]:[{letter,x,y}]))).map(d=>({...d,z:d.id}));
+ const p=await browser.newPage({viewport:{width:390,height:780},reducedMotion:'reduce'});
+ await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
+ await p.route('**/api.dictionaryapi.dev/**',r=>{
+  const word=r.request().url().split('/').at(-1);
+  if(word==='chromes')return r.fulfill({status:404});
+  return r.fulfill({json:[{word,license:{name:'CC BY-SA 3.0'},sourceUrls:['https://en.wiktionary.org/wiki/'+word],
+   meanings:[{partOfSpeech:'noun',definitions:[{definition:word==='chrome'?'Chromium.':'A sample definition.'}]}]}]});
+ });
+ await p.goto(base);
+ const row=p.locator('#review-list li').filter({hasText:'Chromes'});
+ await row.getByText('Form of chrome: Chromium.').waitFor({timeout:5000});
+ assert.equal(await row.locator('a').getAttribute('href'),'https://en.wiktionary.org/wiki/chrome');
+ await p.click('#keep-playing');
+ await p.click('#check');
+ await row.getByText('Form of chrome: Chromium.').waitFor({timeout:5000});
+ assert.equal(await row.getByRole('link').innerText(),'base form');
+ assert.equal(await row.getByRole('link').getAttribute('href'),'https://en.wiktionary.org/wiki/chrome');
+ await p.close();
+});
+
+test('D and H use the existing dialogs without adding toolbar controls or visible hints',async()=>{
+ const cells=[[2,4],[1,0],[0,1],[1,1],[1,4],[0,0],[3,0],[0,4],[6,6],[3,4],[2,0],[4,0]];
+ const dice=board.map((die,i)=>({...die,x:cells[i][0]*60,y:cells[i][1]*60}));
+ const p=await browser.newPage({viewport:{width:1024,height:780},reducedMotion:'reduce'});
+ await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
+ await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+ await p.goto(base);
+ await p.waitForSelector('[data-die]');
+ assert.equal(await p.locator('#shortcuts-toggle').count(),0);
+ for(const [id,title,key] of [['check','Word Check','D'],['history-open','Game History','H']]){
+  const button=p.locator('#'+id);
+  assert.equal(await button.getAttribute('title'),title);
+  assert.equal(await button.getAttribute('aria-keyshortcuts'),key);
+  const hints=await button.evaluate(el=>['::before','::after'].map(side=>getComputedStyle(el,side).content));
+  assert(!hints.includes('"'+key+'"'));
+ }
+ await p.keyboard.press('d');
+ await p.waitForSelector('#review[open]');
+ await p.keyboard.press('h');
+ assert.equal(await p.locator('#history-dialog[open]').count(),0);
+ await p.keyboard.press('Escape');
+ await p.waitForSelector('#review[open]',{state:'detached'});
+ await p.keyboard.press('h');
+ await p.waitForSelector('#history-dialog[open]');
+ await p.keyboard.press('d');
+ assert.equal(await p.locator('#review[open]').count(),0);
+ await p.keyboard.press('Escape');
+ await p.waitForSelector('#history-dialog[open]',{state:'detached'});
+
+ await p.click('#mode-together');
+ await p.waitForSelector('#rooms[open]');
+ await p.locator('#player-name').fill('');
+ await p.locator('#player-name').pressSequentially('dh');
+ assert.equal(await p.locator('#player-name').inputValue(),'dh');
+ assert.equal(await p.locator('#review[open],#history-dialog[open]').count(),0);
+ await p.click('#close-room');
+ await p.waitForSelector('#rooms[open]',{state:'detached'});
+
+ const die=p.locator('[data-die="0"]'),box=await die.boundingBox();
+ await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
+ await p.mouse.down();
+ await p.keyboard.press('h');
+ assert.equal(await p.locator('#history-dialog[open]').count(),0);
+ await p.mouse.up();
+
+ await p.setViewportSize({width:390,height:780});
+ await p.reload();
+ await p.waitForSelector('[data-die]');
+ assert.equal(await p.locator('#shortcuts-toggle').count(),0);
+
+ const rightmost=await p.locator('[data-die]').evaluateAll(dice=>
+  dice.sort((a,b)=>b.getBoundingClientRect().x-a.getBoundingClientRect().x)[0].dataset.die);
+ const moving=p.locator('[data-die="'+rightmost+'"]'),before=await moving.getAttribute('aria-label');
+ await moving.press('ArrowRight');
+ assert.notEqual(await moving.getAttribute('aria-label'),before);
+ await p.keyboard.press('d');
+ await p.waitForSelector('#review[open]');
+ await p.close();
+});
+
+test('challenge board reactions are private, reversible, keyboard accessible and survive reload',{timeout:40000},async()=>{
+ const {code}=await post(0,'create',{board,name:'Ari',elapsedMs:98000});
+ const different=board.map(d=>({...d,x:d.y,y:d.x}));
+ await post(1,'start',{code,name:'Bea'});
+ await post(1,'submit',{code,board:different});
+ await post(2,'start',{code,name:'Cam',showTime:false});
+ await post(2,'submit',{code,board});
+ const pages=[];
+ async function context(i,width,height){
+  const page=await browser.newPage({viewport:{width,height},isMobile:width<=400,hasTouch:width<=400,reducedMotion:'reduce'});
+  pages.push(page);
+  page.setDefaultTimeout(6000);
+  await page.addInitScript(key=>localStorage.setItem('noq-device',key),keys[i]);
+  await page.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+  await page.goto(base+'?challenge='+code);
+  await page.waitForSelector('.player-board:nth-child(3)');
+  return page;
+ }
+ const errors=[];
+ const card=(page,label)=>page.locator('.player-board').filter({has:page.locator('.player-caption strong',{hasText:new RegExp('^'+label+'$')})});
+ try{
+  const ari=await context(0,1100,900),bea=await context(1,390,844),cam=await context(2,390,844);
+  for(const p of pages)p.on('pageerror',e=>errors.push(e.message));
+  const beaButton=ari.getByRole('button',{name:'Like Bea’s board'});
+  assert.equal(await beaButton.getAttribute('aria-pressed'),'false');
+  const reactionStyle=button=>button.evaluate(el=>{
+   const style=getComputedStyle(el),icon=getComputedStyle(el.querySelector('.icon'));
+   const count=getComputedStyle(el.querySelector('.like-count'));
+   const {width,height}=el.getBoundingClientRect();
+   return {frame:[style.backgroundColor,style.borderColor,count.color,width,height],heart:icon.fill};
+  });
+  const unlikedStyle=await reactionStyle(beaButton);
+  assert.equal(unlikedStyle.heart,'none');
+  assert.equal(await card(ari,'You').locator('button.board-like').count(),0);
+  await ari.screenshot({path:'.qa/board-likes-desktop-unliked.png'});
+  await bea.screenshot({path:'.qa/board-likes-mobile-unliked.png'});
+  await beaButton.focus();
+  await ari.keyboard.press('Space');
+  await ari.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"]').getAttribute('aria-pressed')==='true');
+  assert.equal(await beaButton.getAttribute('aria-pressed'),'true');
+  const likedStyle=await reactionStyle(beaButton);
+  assert.deepEqual(likedStyle.frame,unlikedStyle.frame);
+  assert.notEqual(likedStyle.heart,'none');
+  assert(await beaButton.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle==='solid'));
+  assert.equal(await card(ari,'Bea').locator('.like-count').textContent(),'1');
+  assert.equal(await card(ari,'Bea').locator('.like-summary').textContent(),'1 like');
+  // A separate completed browser likes the same board; the existing
+  // comparison poll refreshes the first browser without reloading.
+  const camButton=cam.getByRole('button',{name:'Like Bea’s board'});
+  await camButton.click();
+  await cam.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"]').getAttribute('aria-pressed')==='true');
+  await ari.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"] .like-count')?.textContent==='2',{},{timeout:18000});
+  assert.equal(await card(ari,'Bea').locator('.like-summary').textContent(),'2 likes');
+  // Show the ordinary selected state in the PR, independently of keyboard focus.
+  await beaButton.evaluate(el=>el.blur());
+  await ari.screenshot({path:'.qa/board-likes-desktop-liked.png'});
+  await bea.reload();await bea.waitForSelector('.player-board:nth-child(3)');
+  assert.equal(await card(bea,'You').locator('.like-count').textContent(),'2');
+  const incoming=await card(bea,'You').locator('.like-summary').textContent();
+  assert.equal(incoming,'2 likes');
+  assert.doesNotMatch(await card(bea,'You').locator('.board-likes').textContent(),/Ari|Cam|Liked by/);
+  const ariButton=bea.getByRole('button',{name:'Like Ari’s board'});
+  // A failed write leaves the original state and gives a clear retry message.
+  const blockLike=route=>route.request().postDataJSON()?.op==='like'?route.abort():route.continue();
+  await bea.route('**/api/challenge',blockLike);
+  await ariButton.click();await bea.waitForSelector('.like-error:not(:empty)');
+  assert.equal(await ariButton.getAttribute('aria-pressed'),'false');
+  assert.match(await card(bea,'Ari').locator('.like-error').textContent(),/Try again/);
+  await bea.unroute('**/api/challenge',blockLike);
+  // The server can commit before the network response goes missing. A
+  // replay is the same desired state, not a second toggle or second like.
+  const loseLikeResponse=async route=>{
+   if(route.request().postDataJSON()?.op!=='like')return route.continue();
+   assert((await route.fetch()).ok());await route.abort();
+  };
+  await bea.route('**/api/challenge',loseLikeResponse);
+  await ariButton.click();await bea.waitForSelector('.like-error:not(:empty)');
+  assert.equal(await ariButton.getAttribute('aria-pressed'),'false');
+  await bea.unroute('**/api/challenge',loseLikeResponse);
+  await ariButton.click();
+  await bea.waitForFunction(()=>document.querySelector('button[aria-label="Like Ari’s board"]').getAttribute('aria-pressed')==='true');
+  assert.equal(await card(bea,'Ari').locator('.like-error').textContent(),'');
+  assert.equal(await ariButton.getAttribute('aria-pressed'),'true');
+  assert.equal(await card(bea,'Ari').locator('.like-count').textContent(),'1');
+  await bea.screenshot({path:'.qa/board-likes-mobile-liked.png'});
+  async function checkCorners(page,name){
+   const row=card(page,name);
+   const like=await row.locator('.board-like').boundingBox();
+   const full=await row.locator('.compare-board .icon').boundingBox();
+   const frame=await row.locator('.compare-frame').boundingBox();
+   const image=await row.locator('.game-board').boundingBox();
+   assert(like&&full&&frame&&image);
+   assert(like.height>=44&&like.width>=44);
+   assert(Math.abs(like.x-frame.x)<2&&Math.abs(like.y+like.height-frame.y-frame.height)<2);
+   assert(frame.x+frame.width-full.x-full.width<=15&&full.x>like.x+like.width);
+   assert(Math.abs(like.y+like.height/2-full.y-full.height/2)<=1);
+   assert(image.y+image.height<=like.y+1);
+  }
+  await checkCorners(ari,'Bea');
+  for(const width of [320,390]){
+   await bea.setViewportSize({width,height:844});
+   await checkCorners(bea,'Ari');
+   await checkCorners(bea,'You');
+   assert(await bea.locator('#challenge-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  await bea.reload();await bea.waitForSelector('.player-board:nth-child(3)');
+  assert.equal(await ariButton.getAttribute('aria-pressed'),'true');
+  await ariButton.click();
+  await bea.waitForFunction(()=>document.querySelector('button[aria-label="Like Ari’s board"]').getAttribute('aria-pressed')==='false');
+  assert.equal(await card(bea,'Ari').locator('.like-count').textContent(),'0');
+  await bea.reload();await bea.waitForSelector('.player-board:nth-child(3)');
+  assert.equal(await ariButton.getAttribute('aria-pressed'),'false');
+  // Heart activation must never open the existing word-inspection dialog.
+  assert.equal(await bea.locator('#challenge-dialog').getAttribute('data-view'),'boards');
+  await card(bea,'Ari').locator('.compare-board').click();
+  await bea.waitForSelector('.board-details');
+  await bea.click('#challenge-back');await bea.waitForSelector('.player-board:nth-child(3)');
+  assert.equal(await card(bea,'You').locator('.like-count').textContent(),'2');
+  assert.deepEqual(errors,[]);
+ }finally{await Promise.all(pages.map(p=>p.close()))}
 });

@@ -1,7 +1,7 @@
 import {cell} from './board.mjs';
 import {wordsOnBoard} from './rules.mjs';
 import {boardImage,appendSolveTime} from './history.mjs';
-import {comparisonPreloader,definitionFor,resultDefinition} from './definitions.mjs';
+import {comparisonPreloader,definitionFor,definitionText} from './definitions.mjs';
 
 const unique=words=>[...new Set(words)];
 const title=word=>word[0]+word.slice(1).toLowerCase();
@@ -75,7 +75,7 @@ export function boardDetails(player,update){
    meanings.forEach((meaning,index)=>{
     if(!meaning)return;
     const item=list.children[index];
-    const desc=el('p','',resultDefinition(meaning.text));
+    const desc=el('p','',definitionText(meaning,true));
     const source=el('a','',meaning.part);
     source.href=meaning.source;source.target='_blank';source.rel='noreferrer';
     source.setAttribute('aria-label',words[index]+' '+meaning.part+' on Wiktionary');
@@ -98,7 +98,40 @@ export function comparisonGrid(players){
   rows:Math.min(6,Math.max(...players.map(p=>span(p.board,'y'))))
  };
 }
-export function comparison(solutions,clockOn,expand,alternate=false,list=el('div','comparison')){
+function reactionRow(player){
+ const row=el('div','board-likes'),control=el(player.mine?'span':'button','board-like');
+ if(!player.mine)control.type='button';
+ control.innerHTML='<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.8 8.6c0 4.5-8.8 9.9-8.8 9.9S3.2 13.1 3.2 8.6a4.6 4.6 0 0 1 8.8-1.8 4.6 4.6 0 0 1 8.8 1.8Z"/></svg>';
+ control.append(el('span','like-count'));
+ const summary=el('span','like-summary sr-only');
+ summary.id='likes-'+player.boardId;
+ row.append(control,summary);
+ return row;
+}
+function renderLikes(section,player,state,toggle){
+ const {count:total,liked}=state.byBoard.get(player.boardId)??{count:0,liked:false};
+ const pending=state.pending.has(player.boardId);
+ const control=section.querySelector('.board-like'),count=control.querySelector('.like-count');
+ const summary=section.querySelector('.like-summary'),error=section.querySelector('.like-error');
+ count.textContent=String(total);
+ const text=total+(total===1?' like':' likes');
+ if(summary.textContent!==text)summary.textContent=text;
+ const message=state.failed.has(player.boardId)?'Couldn’t save. Try again.':'';
+ if(error.textContent!==message)error.textContent=message;
+ if(player.mine){
+  // Display incoming reactions without a self-like action.
+  control.setAttribute('aria-label',text+' on your board');
+  control.setAttribute('role','img');
+ }else{
+  control.setAttribute('aria-label','Like '+player.label+'’s board');
+  control.setAttribute('aria-pressed',String(liked));
+  control.setAttribute('aria-disabled',String(pending));
+  control.setAttribute('aria-describedby',summary.id+' '+error.id);
+  control.title=(liked?'Unlike ':'Like ')+player.label+'’s board';
+  control.onclick=()=>{if(!pending)toggle(player.boardId)};
+ }
+}
+export function comparison(solutions,clockOn,expand,alternate=false,list=el('div','comparison'),reactions,toggle){
  const people=participants(solutions,alternate);
  const cards=new Map([...list.children].map(card=>[card.dataset.boardId,card]));
  const added=[];
@@ -119,7 +152,16 @@ export function comparison(solutions,clockOn,expand,alternate=false,list=el('div
     caption.append(mark);
    }
    appendSolveTime(caption,player,clockOn);
-   section.append(caption,tileView(player,grid));
+   const frame=el('div','compare-frame');
+   frame.append(tileView(player,grid));
+   section.append(caption,frame);
+   if(reactions){
+    frame.classList.add('with-likes');
+    frame.append(reactionRow(player));
+    const error=el('span','like-error');
+    error.id='likes-'+player.boardId+'-error';error.setAttribute('role','status');
+    section.append(error);
+   }
    list.insertBefore(section,list.children[index]??null);
   }
   // Another player may have picked the same nickname.
@@ -129,6 +171,7 @@ export function comparison(solutions,clockOn,expand,alternate=false,list=el('div
   const board=player.mine?(alternate?'your submitted board':'your board'):player.label+'’s board';
   button.setAttribute('aria-label','View '+board+' and definitions');
   button.onclick=()=>expand(player,index);
+  if(reactions)renderLikes(section,player,reactions,toggle);
  }
  // Only newly revealed cards, in display order. No prefetch on a poll or
  // on navigating back from a detail view.
