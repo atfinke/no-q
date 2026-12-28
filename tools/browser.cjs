@@ -110,6 +110,9 @@ test('independent profiles share times, read alerts and prefetch authorized comp
   return page;
  };
  const [a,b,c]=await Promise.all([ctx(0,390),ctx(1,320),ctx(2,1060)]);
+ // Keep the host's Solo dice apart so a random word cannot prefetch on load or reload.
+ const solo=board.map((die,i)=>({...die,x:(i%4)*120,y:Math.floor(i/4)*120}));
+ await a.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),solo);
  const {code}=await post(0,'create',{board,name:'Ari',mode:'physical'});
  const url=base+'?challenge='+code;
  await a.goto(base);await b.goto(url);
@@ -312,7 +315,8 @@ test('PNG retry, history persistence and a two-client room',{timeout:30000},asyn
  assert.equal(await p.locator('#table [data-die]:visible').count(),0);
  assert.equal(await p.locator('#parade').isVisible(),false);
  await p.click('#result-share');
- await p.waitForSelector('#share-send');
+ // Chromium can take over six seconds to encode the two real PNGs on a busy runner.
+ await p.waitForSelector('#share-send',{timeout:10000});
  assert.match(await p.getAttribute('#share-preview','alt'),/^Solved No Q board/);
  assert.equal(await p.getAttribute('#share-save','download'),'no-q.png');
  await p.click('#share-send');await p.click('#share-time');await p.click('#share-send');
