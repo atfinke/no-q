@@ -242,17 +242,17 @@ async function listChallenges(db,device,offset,alerts,first){
  return json({challenges,more,...extra});
 }
 const validBoardId=id=>id==='host'||hex(id,32);
-// Likes use the board identifiers already visible in private Compare, not
-// device keys. Limit
-// each comparison/poll request to the boards it is actually displaying.
-async function challengeLikes(db,code,ids){
- const grouped=Object.fromEntries(ids.map(id=>[id,[]]));
+// Keep attribution in the private table, but expose only the total and
+// this viewer's own state. Limit each comparison/poll to visible boards.
+async function challengeLikes(db,code,ids,viewer){
+ const grouped=Object.fromEntries(ids.map(id=>[id,{count:0,liked:false}]));
  const {results}=await db.prepare(`
-  SELECT board_id,liker_id FROM qchallenge_likes
+  SELECT board_id,COUNT(*) AS count,MAX(liker_id=?) AS liked
+  FROM qchallenge_likes
   WHERE code=? AND board_id IN (SELECT value FROM json_each(?))
-  ORDER BY board_id,liker_id
- `).bind(code,JSON.stringify(ids)).all();
- for(const {board_id,liker_id} of results)grouped[board_id].push(liker_id);
+  GROUP BY board_id
+ `).bind(viewer,code,JSON.stringify(ids)).all();
+ for(const {board_id,count,liked} of results)grouped[board_id]={count,liked:!!liked};
  return grouped;
 }
 export async function challengeApi(req,db,isSolved=()=>false,wait=()=>{}){
@@ -310,7 +310,7 @@ export async function challengeApi(req,db,isSolved=()=>false,wait=()=>{}){
    if(!solved)return error('Solve the challenge to compare boards.',403);
    if(!Array.isArray(a.likeBoards)||!a.likeBoards.length||a.likeBoards.length>50||
      a.likeBoards.some(id=>!validBoardId(id)))return error('Invalid board identifiers.',400);
-   extra.likes=await challengeLikes(db,code,[...new Set(a.likeBoards)]);
+   extra.likes=await challengeLikes(db,code,[...new Set(a.likeBoards)],owner?'host':attempt.board_id);
   }
   if(!owner&&!attempt)await query('INSERT OR IGNORE INTO qchallenge_views (device,code,opened_at) VALUES (?,?,?)',device,code,now).run();
   const count=solved?(await query('SELECT 1+COUNT(*) AS n FROM qattempts WHERE code=? AND detail IS NOT NULL',code).first()).n:null;
@@ -344,8 +344,8 @@ export async function challengeApi(req,db,isSolved=()=>false,wait=()=>{}){
   // key also prevents concurrent requests from creating duplicate likes.
   if(liked)await query('INSERT OR IGNORE INTO qchallenge_likes(code,board_id,liker_id) VALUES (?,?,?)',code,boardId,liker).run();
   else await query('DELETE FROM qchallenge_likes WHERE code=? AND board_id=? AND liker_id=?',code,boardId,liker).run();
-  const likes=await challengeLikes(db,code,[boardId]);
-  return json({boardId,likedBy:likes[boardId]});
+  const likes=await challengeLikes(db,code,[boardId],liker);
+  return json({boardId,likes:likes[boardId]});
  }
  if(op==='seen'){
   if(!Array.isArray(a.boardIds)||!a.boardIds.length||
@@ -390,8 +390,8 @@ export async function challengeApi(req,db,isSolved=()=>false,wait=()=>{}){
  const solutions=results.slice(0,take).map(row=>show(row,row.device===device));
  if(!skip)solutions.unshift(show({...host,board_id:'host'},owner));
  if(op==='compare'&&a.includeLikes===true&&solutions.length){
-  const likes=await challengeLikes(db,code,solutions.map(s=>s.boardId));
-  for(const item of solutions)item.likedBy=likes[item.boardId];
+  const likes=await challengeLikes(db,code,solutions.map(s=>s.boardId),owner?'host':attempt.board_id);
+  for(const item of solutions)item.likes=likes[item.boardId];
  }
  return json(results.length>take?{solutions,more:true}:{solutions});
 }

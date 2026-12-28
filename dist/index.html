@@ -273,17 +273,18 @@ h1{display:flex;align-items:center;gap:.24em;margin:0;font-size:1.35rem;font-wei
 .compare-board .game-board{height:clamp(132px,27dvh,224px);object-fit:contain}
 .compare-board .icon{position:absolute;bottom:10px;right:10px;width:16px;height:16px;opacity:.77}
 .compare-board:active .game-board{opacity:.84}
-.board-likes{display:flex;align-items:center;gap:10px;min-height:44px;padding-top:5px;color:var(--muted)}
-.board-like{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;min-width:48px;padding:5px 9px;border:1px solid transparent;border-radius:10px;color:inherit;background:none;font-size:.88rem;font-weight:650;font-variant-numeric:tabular-nums;flex:none}
-button.board-like{border-color:#52695c;cursor:pointer}
+.compare-frame{position:relative}
+.compare-frame.with-likes .compare-board{padding-bottom:44px;background:var(--desk)}
+.compare-frame.with-likes .compare-board .icon{bottom:14px;right:14px}
+.board-likes{position:absolute;bottom:0;left:0;display:flex;align-items:center;min-height:44px;color:var(--muted)}
+.board-like{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;min-width:48px;padding:5px 12px;border:1px solid transparent;border-radius:10px;color:inherit;background:none;font-size:.88rem;font-weight:650;font-variant-numeric:tabular-nums;flex:none}
+button.board-like{cursor:pointer}
 .board-like .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .board-like[aria-pressed=true]{color:var(--mint);border-color:#839c68;background:#324535}
 .board-like[aria-pressed=true] .icon{fill:currentColor}
 .board-like[aria-disabled=true]{opacity:.65;cursor:wait}
 .board-like:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
-.like-info{min-width:0;flex:1;font-size:.83rem;line-height:1.35;overflow-wrap:anywhere}
-.like-summary,.like-error{display:block}
-.like-error{color:#f2c79c}
+.like-error{display:block;font-size:.83rem;line-height:1.35;margin:4px 4px 0;overflow-wrap:anywhere;color:#f2c79c}
 .like-error:empty{display:none}
 .board-words[aria-busy] li{min-height:3.8rem}
 .detail-board{position:sticky;top:var(--head,68px);z-index:2;background:var(--panel)}

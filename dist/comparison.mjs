@@ -103,31 +103,24 @@ function reactionRow(player){
  if(!player.mine)control.type='button';
  control.innerHTML='<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.8 8.6c0 4.5-8.8 9.9-8.8 9.9S3.2 13.1 3.2 8.6a4.6 4.6 0 0 1 8.8-1.8 4.6 4.6 0 0 1 8.8 1.8Z"/></svg>';
  control.append(el('span','like-count'));
- const summary=el('span','like-summary'),error=el('span','like-error');
+ const summary=el('span','like-summary sr-only');
  summary.id='likes-'+player.boardId;
- error.id=summary.id+'-error';error.setAttribute('role','status');
- const info=el('div','like-info');
- info.append(summary,error);row.append(control,info);
+ row.append(control,summary);
  return row;
 }
-function renderLikes(row,player,labels,mine,state,toggle){
- const likes=state.byBoard.get(player.boardId)||[];
- const liked=likes.includes(mine),pending=state.pending.has(player.boardId);
- const names=likes.filter(id=>id!==mine&&labels.has(id)).map(id=>labels.get(id));
- if(liked)names.unshift('You');
- // A new solver can react while the paginated list is loading.
- if(names.length<likes.length)names.push(likes.length-names.length===1?'another player':(likes.length-names.length)+' other players');
- const control=row.querySelector('.board-like'),count=control.querySelector('.like-count');
- const summary=row.querySelector('.like-summary'),error=row.querySelector('.like-error');
- count.textContent=String(likes.length);
- const text=likes.length?'Liked by '+names.join(', '):'No likes yet';
+function renderLikes(section,player,state,toggle){
+ const {count:total,liked}=state.byBoard.get(player.boardId)??{count:0,liked:false};
+ const pending=state.pending.has(player.boardId);
+ const control=section.querySelector('.board-like'),count=control.querySelector('.like-count');
+ const summary=section.querySelector('.like-summary'),error=section.querySelector('.like-error');
+ count.textContent=String(total);
+ const text=total+(total===1?' like':' likes');
  if(summary.textContent!==text)summary.textContent=text;
- summary.classList.toggle('sr-only',!likes.length);
  const message=state.failed.has(player.boardId)?'Couldn’t save. Try again.':'';
  if(error.textContent!==message)error.textContent=message;
  if(player.mine){
   // Display incoming reactions without a self-like action.
-  control.setAttribute('aria-label',likes.length+(likes.length===1?' like':' likes')+' on your board');
+  control.setAttribute('aria-label',text+' on your board');
   control.setAttribute('role','img');
  }else{
   control.setAttribute('aria-label','Like '+player.label+'’s board');
@@ -140,7 +133,6 @@ function renderLikes(row,player,labels,mine,state,toggle){
 }
 export function comparison(solutions,clockOn,expand,alternate=false,list=el('div','comparison'),reactions,toggle){
  const people=participants(solutions,alternate);
- const labels=new Map(people.map(p=>[p.boardId,p.label])),mine=people.find(p=>p.mine)?.boardId;
  const cards=new Map([...list.children].map(card=>[card.dataset.boardId,card]));
  const added=[];
  // A new arrival must not redraw or rescale the boards already on screen.
@@ -160,8 +152,16 @@ export function comparison(solutions,clockOn,expand,alternate=false,list=el('div
     caption.append(mark);
    }
    appendSolveTime(caption,player,clockOn);
-   section.append(caption,tileView(player,grid));
-   if(reactions)section.append(reactionRow(player));
+   const frame=el('div','compare-frame');
+   frame.append(tileView(player,grid));
+   section.append(caption,frame);
+   if(reactions){
+    frame.classList.add('with-likes');
+    frame.append(reactionRow(player));
+    const error=el('span','like-error');
+    error.id='likes-'+player.boardId+'-error';error.setAttribute('role','status');
+    section.append(error);
+   }
    list.insertBefore(section,list.children[index]??null);
   }
   // Another player may have picked the same nickname.
@@ -171,7 +171,7 @@ export function comparison(solutions,clockOn,expand,alternate=false,list=el('div
   const board=player.mine?(alternate?'your submitted board':'your board'):player.label+'’s board';
   button.setAttribute('aria-label','View '+board+' and definitions');
   button.onclick=()=>expand(player,index);
-  if(reactions)renderLikes(section.querySelector('.board-likes'),player,labels,mine,reactions,toggle);
+  if(reactions)renderLikes(section,player,reactions,toggle);
  }
  // Only newly revealed cards, in display order. No prefetch on a poll or
  // on navigating back from a detail view.

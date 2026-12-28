@@ -399,18 +399,17 @@ export function createChallenges(headers,storage,clockVisible,profile){
   // Keep local reaction state when returning from board details. The
   // server is authoritative; a delayed poll must not undo a newer click.
   const reactions=previous?.reactions??{
-   byBoard:new Map(solutions.map(s=>[s.boardId,s.likedBy||[]])),
+   byBoard:new Map(solutions.map(s=>[s.boardId,s.likes??{count:0,liked:false}])),
    pending:new Set(),failed:new Set(),version:0
   };
   function syncLikes(id,likes){
-   const prior=reactions.byBoard.get(id)||[];
-   const changed=!reactions.byBoard.has(id)||prior.length!==likes.length||prior.some((value,i)=>value!==likes[i]);
+   const prior=reactions.byBoard.get(id)??{count:0,liked:false};
+   const changed=!reactions.byBoard.has(id)||prior.count!==likes.count||prior.liked!==likes.liked;
    if(changed){
     reactions.byBoard.set(id,likes);
-    const mine=solutions.find(s=>s.mine)?.boardId;
     // A lost response may still have committed. Clear the error if an
     // authoritative refresh confirms the desired membership changed.
-    if(prior.includes(mine)!==likes.includes(mine))reactions.failed.delete(id);
+    if(prior.liked!==likes.liked)reactions.failed.delete(id);
    }
    return changed;
   }
@@ -421,11 +420,11 @@ export function createChallenges(headers,storage,clockVisible,profile){
   async function toggle(boardId){
    const mine=solutions.find(s=>s.mine)?.boardId;
    if(!mine||mine===boardId||reactions.pending.has(boardId))return;
-   const liked=!(reactions.byBoard.get(boardId)||[]).includes(mine);
+   const liked=!reactions.byBoard.get(boardId)?.liked;
    reactions.pending.add(boardId);reactions.failed.delete(boardId);reactions.version++;refresh();
    try{
     const result=await request({op:'like',code,boardId,liked});
-    syncLikes(boardId,result.likedBy);
+    syncLikes(boardId,result.likes);
    }catch{reactions.failed.add(boardId)}
    finally{
     reactions.pending.delete(boardId);reactions.version++;
@@ -469,7 +468,7 @@ export function createChallenges(headers,storage,clockVisible,profile){
       stopTracking?.();
       const fresh=version===reactions.version&&!reactions.pending.size;
       for(const s of next)if(fresh||!reactions.byBoard.has(s.boardId))
-       syncLikes(s.boardId,s.likedBy||[]);
+       syncLikes(s.boardId,s.likes??{count:0,liked:false});
       solutions=next;
       count=next.length;
       fitPanel(dialog,()=>{

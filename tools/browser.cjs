@@ -441,19 +441,20 @@ test('challenge board reactions are private, reversible, keyboard accessible and
   await ari.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"]').getAttribute('aria-pressed')==='true');
   assert.equal(await beaButton.getAttribute('aria-pressed'),'true');
   assert.equal(await card(ari,'Bea').locator('.like-count').textContent(),'1');
-  assert.equal(await card(ari,'Bea').locator('.like-summary').textContent(),'Liked by You');
+  assert.equal(await card(ari,'Bea').locator('.like-summary').textContent(),'1 like');
   // A separate completed browser likes the same board; the existing
   // comparison poll refreshes the first browser without reloading.
   const camButton=cam.getByRole('button',{name:'Like Bea’s board'});
   await camButton.click();
   await cam.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"]').getAttribute('aria-pressed')==='true');
   await ari.waitForFunction(()=>document.querySelector('button[aria-label="Like Bea’s board"] .like-count')?.textContent==='2',{},{timeout:18000});
-  assert.equal(await card(ari,'Bea').locator('.like-summary').textContent(),'Liked by You, Cam');
+  assert.equal(await card(ari,'Bea').locator('.like-summary').textContent(),'2 likes');
   await ari.screenshot({path:'.qa/board-likes-desktop-liked.png'});
   await bea.reload();await bea.waitForSelector('.player-board:nth-child(3)');
   assert.equal(await card(bea,'You').locator('.like-count').textContent(),'2');
   const incoming=await card(bea,'You').locator('.like-summary').textContent();
-  assert.match(incoming,/Ari/);assert.match(incoming,/Cam/);
+  assert.equal(incoming,'2 likes');
+  assert.doesNotMatch(await card(bea,'You').locator('.board-likes').textContent(),/Ari|Cam|Liked by/);
   const ariButton=bea.getByRole('button',{name:'Like Ari’s board'});
   // A failed write leaves the original state and gives a clear retry message.
   const blockLike=route=>route.request().postDataJSON()?.op==='like'?route.abort():route.continue();
@@ -478,9 +479,24 @@ test('challenge board reactions are private, reversible, keyboard accessible and
   assert.equal(await ariButton.getAttribute('aria-pressed'),'true');
   assert.equal(await card(bea,'Ari').locator('.like-count').textContent(),'1');
   await bea.screenshot({path:'.qa/board-likes-mobile-liked.png'});
+  async function checkCorners(page,name){
+   const row=card(page,name);
+   const like=await row.locator('.board-like').boundingBox();
+   const full=await row.locator('.compare-board .icon').boundingBox();
+   const frame=await row.locator('.compare-frame').boundingBox();
+   const image=await row.locator('.game-board').boundingBox();
+   assert(like&&full&&frame&&image);
+   assert(like.height>=44&&like.width>=44);
+   assert(Math.abs(like.x-frame.x)<2&&Math.abs(like.y+like.height-frame.y-frame.height)<2);
+   assert(frame.x+frame.width-full.x-full.width<=15&&full.x>like.x+like.width);
+   assert(Math.abs(like.y+like.height/2-full.y-full.height/2)<=1);
+   assert(image.y+image.height<=like.y+1);
+  }
+  await checkCorners(ari,'Bea');
   for(const width of [320,390]){
    await bea.setViewportSize({width,height:844});
-   const box=await ariButton.boundingBox();assert(box&&box.height>=44&&box.width>=44);
+   await checkCorners(bea,'Ari');
+   await checkCorners(bea,'You');
    assert(await bea.locator('#challenge-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
   await bea.reload();await bea.waitForSelector('.player-board:nth-child(3)');

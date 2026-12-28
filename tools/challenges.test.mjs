@@ -385,23 +385,40 @@ test('only completed participants can like another board once, unlike and read l
  await call(third,like('host'),403);
  await call(third,{op:'open',code,likeBoards:['host']},403);
  const initial=await call(host,compare);
- assert(initial.solutions.every(s=>s.likedBy.length===0));
+ assert(initial.solutions.every(s=>s.likes.count===0&&!s.likes.liked));
  // Duplicate delivery is idempotent and requests cannot impersonate a voter.
  await Promise.all([
   call(guest,{...like('host'),likerId:'host',device:host,name:'Imposter'}),
   call(guest,like('host')),call(later,like('host')),call(host,like(guestId))
  ]);
  const result=await call(guest,compare);
- const reactions=Object.fromEntries(result.solutions.map(s=>[s.boardId,s.likedBy]));
- assert.deepEqual(reactions.host.sort(),[guestId,laterId].sort());
- assert.deepEqual(reactions[guestId],['host']);
- assert.deepEqual(reactions[laterId],[]);
+ const reactions=Object.fromEntries(result.solutions.map(s=>[s.boardId,s.likes]));
+ assert.deepEqual(reactions,{
+  host:{count:2,liked:true},[guestId]:{count:1,liked:false},[laterId]:{count:0,liked:false}
+ });
+ const laterView=await call(later,compare);
+ assert.deepEqual(laterView.solutions.find(s=>s.boardId==='host').likes,{count:2,liked:true});
+ assert(!JSON.stringify(result).includes('likedBy'));
+ // Attribution is still available to the operator through the private table.
+ const {results:attribution}=await DB.prepare(`
+  SELECT l.board_id,l.liker_id,CASE WHEN l.liker_id='host' THEN c.name ELSE a.name END AS name
+  FROM qchallenge_likes l JOIN qchallenges c ON c.code=l.code
+  LEFT JOIN qattempts a ON a.code=l.code AND a.board_id=l.liker_id
+  WHERE l.code=?
+ `).bind(code).all();
+ assert.deepEqual(attribution.filter(r=>r.board_id==='host').map(r=>[r.liker_id,r.name]).sort(),
+  [[guestId,'Sam'],[laterId,'Sam']].sort());
+ assert.equal(attribution.find(r=>r.board_id===guestId).liker_id,'host');
  assert.doesNotMatch(JSON.stringify(result),new RegExp([host,guest,later,third].join('|')));
  assert(!JSON.stringify(result).includes('Imposter'));
  assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM qchallenge_likes').bind().first()).n,3);
  assert.deepEqual((await call(host,{op:'open',code,likeBoards:['host',guestId]})).likes,{
-  host:[guestId,laterId].sort(),[guestId]:['host']
+  host:{count:2,liked:false},[guestId]:{count:1,liked:true}
  });
+ assert.deepEqual((await call(guest,{op:'open',code,likeBoards:['host',guestId]})).likes,{
+  host:{count:2,liked:true},[guestId]:{count:1,liked:false}
+ });
+ assert.deepEqual(await call(guest,like('host')),{boardId:'host',likes:{count:2,liked:true}});
  await call(host,{op:'open',code,likeBoards:Array(51).fill('host')},400);
  await call(host,{op:'open',code,likeBoards:['invalid']},400);
  // Previews and ordinary opens remain unchanged, and another challenge sees no reactions.
@@ -409,13 +426,14 @@ test('only completed participants can like another board once, unlike and read l
   const info=await call(third,{op,code});
   assert(!('likes' in info));
  }
- assert((await call(host,{op:'compare',code:other,includeLikes:true})).solutions.every(s=>s.likedBy.length===0));
- assert.deepEqual(await call(guest,like('host',false)),{boardId:'host',likedBy:[laterId]});
- assert.deepEqual(await call(guest,like('host',false)),{boardId:'host',likedBy:[laterId]});
- assert.deepEqual((await call(host,compare)).solutions.find(s=>s.boardId==='host').likedBy,[laterId]);
+ assert((await call(host,{op:'compare',code:other,includeLikes:true})).solutions.every(s=>s.likes.count===0&&!s.likes.liked));
+ assert.deepEqual(await call(guest,like('host',false)),{boardId:'host',likes:{count:1,liked:false}});
+ assert.deepEqual(await call(guest,like('host',false)),{boardId:'host',likes:{count:1,liked:false}});
+ assert.deepEqual((await call(host,compare)).solutions.find(s=>s.boardId==='host').likes,{count:1,liked:false});
  // No reactions are stored in history, read receipts, records or alert counts.
  const games=await call(guest,{op:'list'});
  const recent=await call(host,{op:'list'});
  assert(!JSON.stringify([games,recent]).includes('likedBy'));
+ assert(!JSON.stringify([games,recent]).includes('"likes"'));
  assert.equal(recent.challenges.find(s=>s.code===code).count,3);
 });
