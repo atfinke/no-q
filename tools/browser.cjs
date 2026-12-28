@@ -545,6 +545,10 @@ test('D and H use the existing dialogs without adding toolbar controls or visibl
  }
  await p.keyboard.press('d');
  await p.waitForSelector('#review[open]');
+ await p.keyboard.press('d');
+ await p.waitForSelector('#review[open]',{state:'detached'});
+ await p.keyboard.press('d');
+ await p.waitForSelector('#review[open]');
  await p.keyboard.press('h');
  assert.equal(await p.locator('#history-dialog[open]').count(),0);
  await p.keyboard.press('Escape');
@@ -553,6 +557,18 @@ test('D and H use the existing dialogs without adding toolbar controls or visibl
  await p.waitForSelector('#history-dialog[open]');
  await p.keyboard.press('d');
  assert.equal(await p.locator('#review[open]').count(),0);
+ await p.keyboard.press('h');
+ await p.waitForSelector('#history-dialog[open]',{state:'detached'});
+
+ await p.click('#history-open');
+ await p.click('#history-add');
+ await p.keyboard.press('h');
+ await p.click('#enter-board');
+ await p.locator('#edit-grid button').first().click();
+ await p.keyboard.press('d');
+ await p.keyboard.press('h');
+ assert.equal(await p.locator('#edit-grid').textContent(),'DH');
+ assert.equal(await p.locator('#history-dialog[open]').count(),1);
  await p.keyboard.press('Escape');
  await p.waitForSelector('#history-dialog[open]',{state:'detached'});
 
