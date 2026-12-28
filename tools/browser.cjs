@@ -110,6 +110,9 @@ test('independent profiles share times, read alerts and prefetch authorized comp
   return page;
  };
  const [a,b,c]=await Promise.all([ctx(0,390),ctx(1,320),ctx(2,1060)]);
+ // Keep the host's Solo dice apart so a random word cannot prefetch on load or reload.
+ const solo=board.map((die,i)=>({...die,x:(i%4)*120,y:Math.floor(i/4)*120}));
+ await a.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),solo);
  const {code}=await post(0,'create',{board,name:'Ari',mode:'physical'});
  const url=base+'?challenge='+code;
  await a.goto(base);await b.goto(url);
@@ -312,7 +315,8 @@ test('PNG retry, history persistence and a two-client room',{timeout:30000},asyn
  assert.equal(await p.locator('#table [data-die]:visible').count(),0);
  assert.equal(await p.locator('#parade').isVisible(),false);
  await p.click('#result-share');
- await p.waitForSelector('#share-send');
+ // Chromium can take over six seconds to encode the two real PNGs on a busy runner.
+ await p.waitForSelector('#share-send',{timeout:10000});
  assert.match(await p.getAttribute('#share-preview','alt'),/^Solved No Q board/);
  assert.equal(await p.getAttribute('#share-save','download'),'no-q.png');
  await p.click('#share-send');await p.click('#share-time');await p.click('#share-send');
@@ -405,5 +409,29 @@ test('a fresh profile ignores prior game data and keeps its own identity on relo
  assert.equal(await p.evaluate(()=>localStorage.getItem('qless-device')),oldId);
  assert.equal(saves,0);
  assert.equal(await p.locator('#move-game').count(),0);
+ await p.close();
+});
+
+test('CHROMES shows an attributed base definition in results and Word Check',async()=>{
+ const {assignDice}=await import('../dist/dice.mjs');
+ const dice=assignDice(['.....R.','.....I.','...F.L.','CHROMES','...B...'].flatMap((row,y)=>
+  [...row].flatMap((letter,x)=>letter==='.'?[]:[{letter,x,y}]))).map(d=>({...d,z:d.id}));
+ const p=await browser.newPage({viewport:{width:390,height:780},reducedMotion:'reduce'});
+ await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
+ await p.route('**/api.dictionaryapi.dev/**',r=>{
+  const word=r.request().url().split('/').at(-1);
+  if(word==='chromes')return r.fulfill({status:404});
+  return r.fulfill({json:[{word,license:{name:'CC BY-SA 3.0'},sourceUrls:['https://en.wiktionary.org/wiki/'+word],
+   meanings:[{partOfSpeech:'noun',definitions:[{definition:word==='chrome'?'Chromium.':'A sample definition.'}]}]}]});
+ });
+ await p.goto(base);
+ const row=p.locator('#review-list li').filter({hasText:'Chromes'});
+ await row.getByText('Form of chrome: Chromium.').waitFor({timeout:5000});
+ assert.equal(await row.locator('a').getAttribute('href'),'https://en.wiktionary.org/wiki/chrome');
+ await p.click('#keep-playing');
+ await p.click('#check');
+ await row.getByText('Form of chrome: Chromium.').waitFor({timeout:5000});
+ assert.equal(await row.getByRole('link').innerText(),'base form');
+ assert.equal(await row.getByRole('link').getAttribute('href'),'https://en.wiktionary.org/wiki/chrome');
  await p.close();
 });

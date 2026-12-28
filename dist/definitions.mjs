@@ -1,5 +1,8 @@
 // Word Check is authoritative locally. This lookup only supplies optional text.
 const cache=new Map();
+// ESDB is a spelling list, not a morphological dictionary. Only add
+// individually verified forms; a trailing s alone is not evidence.
+const verifiedForms=new Map([['chromes','chrome']]);
 
 // Keep the first occurrence's reading order within each verdict. Duplicate
 // spellings share one definition but retain their individual directions.
@@ -48,6 +51,11 @@ export function resultDefinition(text){
  return short.length>=30&&short!==first?short+'.':first;
 }
 
+export function definitionText(meaning,compact=false){
+ const text=compact?resultDefinition(meaning.text):meaning.text;
+ return meaning.formOf?'Form of '+meaning.formOf+': '+text:text;
+}
+
 // Wait for a settled board. A move can invalidate the list even while the
 // local word worker is still loading its dictionary.
 export function createDefinitionPreloader(acceptedWords){
@@ -75,7 +83,7 @@ async function lookup(word){
  const response=await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+word,{
   credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(3500)
  });
- if(response.status===404)return null;
+ if(response.status===404)return undefined; // Definitive provider miss, not an unusable entry.
  if(!response.ok)throw new Error('Dictionary unavailable');
  for(const entry of await response.json()){
   if(entry?.word!==word||entry.license?.name!=='CC BY-SA 3.0')continue;
@@ -97,12 +105,21 @@ async function lookup(word){
  return null;
 }
 
+async function lookupDefinition(word){
+ const exact=await lookup(word);
+ if(exact!==undefined)return exact;
+ const base=verifiedForms.get(word);
+ if(!base)return null;
+ const meaning=await lookup(base);
+ return meaning?{...meaning,part:'base form',formOf:base}:null;
+}
+
 export async function definitionFor(word){
  if(typeof word!=='string'||!/^[a-z]{3,12}$/i.test(word))return null;
  const key=word.toLowerCase();
  if(!cache.has(key)){
   // Share in-flight requests and misses. Allow a retry after network failures.
-  const request=lookup(key).catch(()=>{
+  const request=lookupDefinition(key).catch(()=>{
    if(cache.get(key)===request)cache.delete(key);
    return null;
   });
