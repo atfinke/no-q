@@ -22,6 +22,9 @@ test('device and challenge queries use the intended indexes on a new database',(
   ["SELECT * FROM qsolutions WHERE device='x' ORDER BY rowid",'qsolutions_device'],
   ["SELECT board_id FROM qattempts WHERE device='x' AND detail IS NOT NULL AND board_id>'' ORDER BY board_id",'qattempts_records'],
   ["SELECT COUNT(*) FROM qattempts WHERE code='x' AND detail IS NOT NULL",'qattempts_finished'],
+  ["SELECT detail FROM qattempts WHERE started_at BETWEEN 1 AND 2",'qattempts_started'],
+  ["SELECT max(started_at) FROM qattempts WHERE started_at<=2",'qattempts_started'],
+  ["SELECT detail FROM qattempts WHERE detail IS NOT NULL AND json_extract(detail,'$.solvedAt') BETWEEN 1 AND 2",'qattempts_solved'],
   ["SELECT seq FROM qcompletions WHERE code='x' AND seq>0 ORDER BY seq",'qcompletions_order']
  ]){
   const plan=db.prepare('EXPLAIN QUERY PLAN '+query).all().map(p=>p.detail).join(' ');
