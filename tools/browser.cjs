@@ -316,6 +316,76 @@ test('panel exits reverse once, restore input and respect reduced motion',async(
  await p.close();
 });
 
+test('solved timer stays aligned with the heading with or without an achievement',{timeout:30000},async()=>{
+ // The same roll also admits a three-word solution, which sets quiet initial records.
+ const three=['..B','SKATES','N.L','O.L','W'].flatMap((row,y)=>[...row].flatMap((letter,x)=>letter==='.'?[]:[{letter,x:x*60,y:y*60}]));
+ const quiet=board.map(d=>({...d,...three.splice(three.findIndex(t=>t.letter===d.letter),1)[0]}));
+ for(const [width,height] of [[320,560],[390,844],[1280,800]]){
+  for(const [label,dice,badge] of [['achievement',board,true],['quiet',quiet,false]]){
+   const p=await browser.newPage({viewport:{width,height},isMobile:width<400,hasTouch:width<400,reducedMotion:'reduce'});
+   await p.addInitScript(dice=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice})),dice);
+   const meanings={ball:'A round object used in a game.',skate:'A boot fitted with a blade or wheels.',skates:'Boots fitted with blades or wheels.',snow:'Frozen water crystals that fall from clouds.',snowball:'A ball made by packing snow together.'};
+   await p.route('**/api.dictionaryapi.dev/**',r=>{
+    const word=r.request().url().split('/').at(-1);
+    return r.fulfill({json:[{word,license:{name:'CC BY-SA 3.0'},sourceUrls:['https://en.wiktionary.org/wiki/'+word],meanings:[{partOfSpeech:'noun',definitions:[{definition:meanings[word]??'A sample definition.'}]}]}]});
+   });
+   const records=p.waitForResponse(r=>r.url()===base+'api/history'&&r.request().postDataJSON()?.op==='records'&&r.ok());
+   await p.goto(base);
+   await p.waitForSelector('#result-time:not([hidden])');
+   await records;
+   if(badge)await p.waitForSelector('#result-best:not([hidden])');
+   else await p.waitForSelector('#result-best[hidden]',{state:'attached'});
+   const geometry=await p.evaluate(()=>{
+    const title=document.querySelector('#review-title').getBoundingClientRect(),time=document.querySelector('#result-time').getBoundingClientRect(),achievement=document.querySelector('#result-best');
+    return {delta:Math.abs(title.y+title.height/2-time.y-time.height/2),gap:time.left-title.right,titleFocused:document.activeElement===document.querySelector('#review-title'),hasBadge:!achievement.hidden};
+   });
+   assert.equal(geometry.hasBadge,badge);
+   assert(geometry.delta<.75,label+' '+width+'px: '+geometry.delta+'px vertical mismatch');
+   assert(geometry.gap>=3);
+   assert(geometry.titleFocused);
+   await p.waitForSelector('#review-list p');
+   await p.screenshot({path:'.qa/solved-'+label+'-'+width+'.png'});
+   await p.close();
+  }
+ }
+});
+
+test('a delayed achievement moves the solved heading and timer together',{timeout:15000},async()=>{
+ const p=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'no-preference'});
+ let release;
+ const pending=new Promise(resolve=>{release=resolve});
+ try{
+  await p.addInitScript(board=>localStorage.setItem('noq-tabletop-v1',JSON.stringify({dice:board})),board);
+  await p.route('**/api.dictionaryapi.dev/**',r=>r.abort());
+  await p.route('**/api/history',async r=>{
+   if(r.request().postDataJSON()?.op==='records')await pending;
+   await r.continue();
+  });
+  await p.goto(base);
+  await p.waitForSelector('#review[open][data-review-state=solved]');
+  await p.waitForFunction(()=>!document.querySelector('#result-actions').inert&&
+   !document.querySelector('#review').getAnimations({subtree:true}).some(animation=>animation.playState==='running'));
+  assert(await p.locator('#result-best').isHidden());
+  await p.evaluate(()=>{
+   window.headerFrames=[];
+   const center=el=>{const r=el.getBoundingClientRect();return r.y+r.height/2};
+   const title=document.querySelector('#review-title'),time=document.querySelector('#result-time'),badge=document.querySelector('#result-best');
+   let t0;
+   function frame(t){
+    t0??=t;headerFrames.push({delta:Math.abs(center(title)-center(time)),badge:!badge.hidden});
+    if(t-t0<900)requestAnimationFrame(frame);
+   }
+   requestAnimationFrame(frame);
+  });
+  release();
+  await p.waitForSelector('#result-best:not([hidden])');
+  await p.waitForTimeout(950);
+  const frames=await p.evaluate(()=>headerFrames);
+  assert(frames.some(frame=>frame.badge)&&frames.length>8);
+  assert(Math.max(...frames.map(frame=>frame.delta))<.75);
+ }finally{release();await p.close()}
+});
+
 test('PNG retry, history persistence and a two-client room',{timeout:30000},async()=>{
  const ctx=await browser.newContext({viewport:{width:390,height:790},reducedMotion:'reduce',hasTouch:true,isMobile:true});
  await ctx.route('**/api.dictionaryapi.dev/**',r=>r.abort());
