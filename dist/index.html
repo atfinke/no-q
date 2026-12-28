@@ -184,8 +184,10 @@ h1{display:flex;align-items:center;gap:.24em;margin:0;font-size:1.35rem;font-wei
  border:1px solid #486055;border-radius:inherit;background:var(--panel)
 }
 #review[data-review-state=solved] .panel-head{padding-right:var(--edge);flex:none;background:none}
-#review[data-review-state=solved] h2{font-size:1.52rem;letter-spacing:-.04em;outline:none}
-#result-time{color:var(--mint);font-size:1.06rem;letter-spacing:-.02em}
+#review[data-review-state=solved] .review-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:4px}
+#review[data-review-state=solved] h2{font-size:1.52rem;letter-spacing:-.04em;outline:none;grid-column:1;grid-row:1}
+#review[data-review-state=solved] #result-best{grid-column:1;grid-row:2}
+#result-time{color:var(--mint);font-size:1.06rem;letter-spacing:-.02em;grid-column:2;grid-row:1}
 #result-time .icon{width:17px;height:17px}
 #review[data-review-state=solved] .panel-body{
  position:relative;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
@@ -536,9 +538,9 @@ body:has(#review[open][data-review-state=solved]) #table .die{visibility:hidden}
  <div class="result-frame" aria-hidden="true"></div>
  <header class="panel-head">
   <div class="review-heading"><h2 id="review-title">Word Check</h2>
+   <span class="game-time" id="result-time" hidden></span>
    <div id="result-best" role="status" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0ZM7 6H3c0 4 1 6 5 6m9-6h4c0 4-1 6-5 6m-4 2v5m-4 1h8"/></svg><span></span></div>
   </div>
-  <span class="game-time" id="result-time" hidden></span>
   <button id="close-review" type="button" class="panel-action panel-icon" aria-label="Close word check" autofocus><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
  </header>
  <div id="result-board" hidden></div>
@@ -1204,7 +1206,10 @@ function setHighlight(label){
  badge.hidden=false;
  if(reduced.matches||openingResult)return;
  const offset=start-title.getBoundingClientRect().top;
- title.animate([{transform:'translateY('+offset+'px)'},{transform:'none'}],{duration:150,easing:'ease-out'});
+ // The timer follows the same heading row when a late badge arrives.
+ for(const node of [title,$('result-time')])if(!node.hidden){
+  node.animate([{transform:'translateY('+offset+'px)'},{transform:'none'}],{duration:150,easing:'ease-out'});
+ }
  badge.animate([{opacity:0},{opacity:1}],{duration:165});
 }
 function showResult(solution,present,best){
