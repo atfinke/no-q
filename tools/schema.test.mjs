@@ -9,10 +9,10 @@ function schema(db){
  }
 }
 
-test('fresh D1 contains empty history, challenge and metrics tables',()=>{
+test('fresh D1 contains empty history, challenge, likes and metrics tables',()=>{
  const db=new DatabaseSync(':memory:');schema(db);
  const tables=db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").all().map(t=>t.name);
- assert.deepEqual(tables,['qattempts','qchallenge_reads','qchallenge_views','qchallenges','qcompletions','qmetrics','qsolutions']);
+ assert.deepEqual(tables,['qattempts','qchallenge_likes','qchallenge_reads','qchallenge_views','qchallenges','qcompletions','qmetrics','qsolutions']);
  for(const table of tables)assert.equal(db.prepare('SELECT count(*) n FROM '+table).get().n,0);
  db.close();
 });
@@ -44,5 +44,24 @@ test('acceptance totals count a shared layout once, deduplicate opens and omit p
  assert.equal(report.modes[0].layouts,1);assert.equal(report.challenge.opened,1);
  assert.equal(report.challenge.timed,0);
  assert.doesNotMatch(JSON.stringify(report),/alice|bob|private|Secret|board|WORDS|56789/i);
+ db.close();
+});
+
+test('the additive likes migration preserves existing challenge data and enforces uniqueness',()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec('PRAGMA foreign_keys=ON');
+ for(const name of ['0000_no_q.sql','0001_play_metrics.sql']){
+  db.exec(readFileSync(new URL('../drizzle/'+name,import.meta.url),'utf8'));
+ }
+ db.exec("INSERT INTO qchallenges VALUES('challenge','owner','Existing','{}')");
+ db.exec(readFileSync(new URL('../drizzle/0002_challenge_likes.sql',import.meta.url),'utf8'));
+ assert.equal(db.prepare('SELECT name FROM qchallenges WHERE code=?').get('challenge').name,'Existing');
+ db.exec("INSERT INTO qchallenge_likes VALUES('challenge','host','guest')");
+ db.exec("INSERT OR IGNORE INTO qchallenge_likes VALUES('challenge','host','guest')");
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM qchallenge_likes').get().n,1);
+ assert.throws(()=>db.exec("INSERT INTO qchallenge_likes VALUES('challenge','host','host')"),/CHECK constraint/);
+ assert.throws(()=>db.exec("INSERT INTO qchallenge_likes VALUES('other','host','guest')"),/FOREIGN KEY constraint/);
+ db.exec("DELETE FROM qchallenges WHERE code='challenge'");
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM qchallenge_likes').get().n,0);
  db.close();
 });
