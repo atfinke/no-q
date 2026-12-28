@@ -587,9 +587,10 @@ body:has(#review[open][data-review-state=solved]) #table .die{visibility:hidden}
 </dialog>
 <script type="module">
 import {fitPanel,watchEdges,dismissPanel} from './panel.mjs';
+import {setupShortcuts} from './shortcuts.mjs';
 for(const dialog of document.querySelectorAll('.game-panel'))watchEdges(dialog);
 import {wordsOnBoard,arrangementKey,validatedWins} from "./rules.mjs";
-import {definitionFor,createDefinitionPreloader,resultDefinition,reviewGroups} from "./definitions.mjs";
+import {definitionFor,createDefinitionPreloader,definitionText,reviewGroups} from "./definitions.mjs";
 const $=id=>document.getElementById(id), table=$('table');
 $('rooms').oncancel=e=>{e.preventDefault();dismissPanel($('rooms'))};
 // WebKit can start selection on a moving face during a long press.
@@ -1122,21 +1123,23 @@ function dictionaryRequest(request){
   const id=++wordRequest;wordRequests.set(id,{resolve,reject});dictionaryWorker.postMessage({id,...request});
  });
 }
-$('close-review').onclick=()=>dismissPanel($('review'));
+$('close-review').onclick=()=>dismissPanel($('review'),closeReview);
 $('keep-playing').onclick=leaveResult;
 $('review').oncancel=event=>{
  event.preventDefault();
  if($('review').dataset.reviewState==='solved')leaveResult();
- else dismissPanel($('review'));
+ else dismissPanel($('review'),closeReview);
 };
-$('review').addEventListener('close',()=>{
+// The queued close event can arrive after a new Word Check has already started.
+function closeReview(){
  reviewRun++;$('check').removeAttribute('aria-busy');
  openingResult=null;
  $('result-actions').inert=resultBody.inert=false;
  $('result-share').onclick=$('result-challenge').onclick=null;
  $('review').classList.remove('leaving','returning');
  stopConfetti();
-});
+ $('review').close();
+}
 // Keep the completion time at the actual drop if the dictionary needs a retry.
 let autoRun=0,settledAt=0,retryCheck;
 function retryValidation(){
@@ -1302,7 +1305,7 @@ async function leaveResult(){
   dialog.classList.add('returning');
   await moveResult(true);
  }
- dialog.close();
+ closeReview();
 }
 $('result-share').prepend($('share-open').querySelector('svg').cloneNode(true));
 function reviewState(state,title='',detail='',retry=false){
@@ -1369,11 +1372,11 @@ function renderDefinition({li,word,meaning}){
   const spelling=li.querySelector('strong');
   source.textContent=spelling.textContent;
   spelling.replaceChildren(source);
-  line.textContent=resultDefinition(meaning.text);
+  line.textContent=definitionText(meaning,true);
  }else{
   source.textContent=meaning.part;
   li.querySelector('.word-head').append(source);
-  line.textContent=meaning.text;
+  line.textContent=definitionText(meaning);
  }
  li.append(line);
  $('definition-credit').hidden=false;
@@ -2097,6 +2100,8 @@ if(roomId()){
  }
 }else autoCheckSolo();
 }
+setupShortcuts(document,()=>!dice.length||active.size>0||!!rolling||staging||
+ document.querySelector('main').inert||!!document.querySelector('dialog[open]'));
 window.addEventListener('load',()=>{
  const warm=()=>{lookupWords([]).catch(()=>{})};
  if('requestIdleCallback' in window)requestIdleCallback(warm,{timeout:700});else setTimeout(warm,0);
